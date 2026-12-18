@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#242040" />
+    <title>Mega School • Sunbeam Middle</title>
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="/192.png" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>MEGA <b>SCHOOL</b></strong
+        ><span id="clock">★ SUNBEAM MIDDLE</span>
+      </header>
+      <form id="start" hidden>
+        <h1>New student</h1>
+        <button id="look" type="button">
+          <canvas id="face" width="128" height="128"></canvas><br />Change look
+          ↻
+        </button>
+        <p>Grade 6 · Fictional school</p>
+        <input id="name" placeholder="Nickname" required maxlength="12" /><input
+          type="password"
+          id="invite"
+          placeholder="Invite from server"
+          required
+        /><label
+          ><input id="adult" type="checkbox" required /> I’m an invited adult
+          tester (18+)</label
+        ><button class="gold">Enter school</button>
+      </form>
+      <section id="play" hidden>
+        <div class="line">
+          <span id="location"></span><span id="who"></span>
+        </div>
+        <canvas id="map" width="408" height="240"></canvas>
+        <div class="line" id="hint"></div>
+        <nav id="tools">
+          <button id="talk" class="gold">Talk</button
+          ><button id="bag">Notebook</button>
+        </nav>
+        <div id="pad">
+          <button data-k="ArrowUp">▲</button
+          ><button data-k="ArrowLeft">◀</button
+          ><button data-k="ArrowDown">▼</button
+          ><button data-k="ArrowRight">▶</button>
+        </div>
+      </section>
+      <p id="error" role="status"></p>
+      <footer>
+        Adult playtest ·
+        <a href="https://github.com/GuyWhoKnowsTheGuy/MegaSchool"
+          >AGPL source</a
+        >
+      </footer>
+    </main>
+    <dialog>
+      <button id="close" aria-label="Close">×</button>
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

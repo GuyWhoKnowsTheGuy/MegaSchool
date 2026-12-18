@@ -1,0 +1,503 @@
+// Copyright 2026 Mega School contributors • AGPL-3.0-only
+import { DatabaseSync } from "node:sqlite";
+import { createServer } from "node:http";
+import { randomBytes, createHash } from "node:crypto";
+import { readFileSync, mkdirSync } from "node:fs";
+import { choices, defaults, decide } from "./planner.mjs";
+import { society, advance, summary, organize } from "./society.mjs";
+const random = () => randomBytes(24).toString("hex");
+const hash = (s) => createHash("sha256").update(s).digest("hex");
+class Refusal extends Error {}
+function check(ok, message = "Not permitted") {
+  if (!ok) throw new Refusal(message);
+}
+const rooms = [
+  "Sunbeam Hall",
+  "Art studio",
+  "Cafeteria",
+  "Office",
+  "Science lab",
+];
+const periods = ["Homeroom", "Studio", "Lunch", "Clubs", "Lab", "Free time"];
+function clock(t) {
+  return {
+    day: 1 + Math.floor(t / 48),
+    period: periods[Math.floor(t / 8) % 6],
+    time:
+      String(8 + (Math.floor(t / 8) % 6)).padStart(2, "0") +
+      ":" +
+      String(Math.floor((t % 8) * 7.5)).padStart(2, "0"),
+  };
+}
+const doors = [2, 6, 10, 14];
+function move(p, dx, dy) {
+  check(
+    Number.isInteger(dx) &&
+      Number.isInteger(dy) &&
+      Math.abs(dx) + Math.abs(dy) === 1,
+  );
+  let x = p.x + dx,
+    y = p.y + dy;
+  if (y === 2 && p.room === 0 && doors.includes(x))
+    Object.assign(p, { room: doors.indexOf(x) + 1, x: 8, y: 8 });
+  else if (y === 10 && p.room && x === 8)
+    Object.assign(p, { x: doors[p.room - 1], room: 0, y: 3 });
+  else if (x >= 0 && x < 17 && y >= 3 && y <= 9 && !blocked(p.room, x, y))
+    Object.assign(p, { x, y });
+}
+const blocked = (room, x, y) =>
+  room && [5, 8].includes(y) && ((x >= 2 && x <= 5) || (x >= 11 && x <= 14));
+function publicAvatar({ id, name, look, room, x, y, mode }) {
+  return { id, name, look, room, x, y, mode };
+}
+const students = [
+  [
+    "Pico",
+    0,
+    7,
+    6,
+    "The bell broke! Can you tap the rhythm while I fix the chime?",
+    "tested the bell",
+    "It rings in tune now!",
+  ],
+  [
+    "Maple",
+    0,
+    3,
+    4,
+    "I’m making a welcome banner. Will you paint a star?",
+    "painted the banner",
+    "I love that star!",
+  ],
+  [
+    "Kit",
+    0,
+    13,
+    7,
+    "The club fair starts soon! Help sort the flyers?",
+    "sorted flyers",
+    "The office got the whole stack.",
+  ],
+  [
+    "Tansy",
+    1,
+    7,
+    5,
+    "The mural needs a sunrise. Mix a peach color with me?",
+    "mixed mural paint",
+    "That sky looks warm.",
+  ],
+  [
+    "Pip",
+    2,
+    9,
+    6,
+    "Someone always eats alone. Help set a bigger table?",
+    "set a community table",
+    "We filled every seat!",
+  ],
+  [
+    "Dune",
+    3,
+    8,
+    4,
+    "Club elections are here. Will you hang direction signs?",
+    "marked the voting desk",
+    "Nobody got lost!",
+  ],
+  [
+    "Fig",
+    4,
+    7,
+    6,
+    "My seedlings are drooping! Help me move them into the sun?",
+    "rescued seedlings",
+    "New leaves already!",
+  ],
+];
+function npcs(t) {
+  return students.map(([name, room, x, y, line, task, thanks], i) => ({
+    name,
+    id: name,
+    room: name === "Maple" ? [0, 1, 2, 3, 4, 0][Math.floor(t / 8) % 6] : room,
+    x: x + (i === 0 ? -1 : 1) * (Math.floor(t / 2 + i) % 2),
+    y,
+    line,
+    task,
+    thanks,
+    mode: "NPC",
+    look: (i + 2) % 4,
+  }));
+}
+function record(p, t, type, text, why = "Your choice") {
+  p.log.unshift({ t, type, text, why, actor: p.mode, ...clock(t) });
+  p.log.length = Math.min(100, p.log.length);
+}
+const near = (p, q) =>
+  q && p.room === q.room && Math.abs(p.x - q.x) + Math.abs(p.y - q.y) <= 2;
+function meet(p, q, t, op, why) {
+  check(near(p, q), "Walk closer first");
+  if (op === "help") {
+    check(p.helped[q.id] !== clock(t).day, "Already helped today");
+    p.helped[q.id] = clock(t).day;
+    p.ledger.unshift({
+      actor: p.mode,
+      day: clock(t).day,
+      verified: q.task,
+      with: q.name,
+      feedback: q.thanks,
+    });
+    record(
+      p,
+      t,
+      "ContributionRecorded",
+      `With ${q.name}: ${q.task}. ${q.thanks}`,
+      why,
+    );
+  } else
+    record(
+      p,
+      t,
+      "Conversation",
+      `${q.name}: ${p.helped[q.id] === clock(t).day ? q.thanks : q.line}`,
+      why,
+    );
+  p.friends[q.id] = (p.friends[q.id] || 0) + 1;
+}
+function validateSoul(input) {
+  const s = {};
+  for (const k of Object.keys(defaults)) {
+    const v = input?.[k];
+    check(
+      Object.hasOwn(choices, k)
+        ? choices[k].includes(v)
+        : typeof v === typeof defaults[k] &&
+            (typeof v !== "string" || v.length <= 180),
+      "Invalid profile",
+    );
+    s[k] = v;
+  }
+  return s;
+}
+// Breadth-first traversal uses exactly the same doors and obstacles as live play.
+function route(p, q, avoid) {
+  const todo = [{ x: p.x, y: p.y, room: p.room }],
+    seen = new Set();
+  for (const u of todo) {
+    const key = [u.room, u.x, u.y].join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (near(u, q)) return u.first;
+    for (const dir of [
+      [0, 1],
+      [1, 0],
+      [-1, 0],
+      [0, -1],
+    ]) {
+      const v = { ...u, first: u.first || dir };
+      move(v, ...dir);
+      if (v.room !== avoid || u.room === avoid) todo.push(v);
+    }
+  }
+}
+function autonomous(p, t, planner) {
+  const s = p.soul,
+    day = clock(t).day,
+    avoid = choices.avoid.indexOf(s.avoid) - 1;
+  if (!p.asked) {
+    p.asked = true;
+    if (s.conflict === "Ask me") {
+      p.pending = true;
+      record(
+        p,
+        t,
+        "ApprovalRequested",
+        "Should we join Lantern Club? No membership change.",
+        "Only you can join",
+      );
+    }
+  }
+  const options = [];
+  for (const q of npcs(t)) {
+    if (
+      q.room === avoid ||
+      (!s.walk && !near(p, q)) ||
+      (!p.room && avoid === 0) ||
+      (p.room !== q.room && avoid === 0)
+    )
+      continue;
+    for (const op of ["help", "talk", "visit"]) {
+      if (
+        (op === "help" && (!s.help || p.helped[q.id] === day)) ||
+        (op === "talk" && !s.chat) ||
+        (op === "visit" && !s.walk) ||
+        (s.social === "Solo" && op !== "visit")
+      )
+        continue;
+      const key = op + q.id;
+      if (p.done[key] !== day)
+        options.push({
+          key,
+          op,
+          room: q.room,
+          id: q.id,
+          known: !!p.friends[q.id],
+        });
+    }
+  }
+  if (!options.length) return;
+  let pick;
+  // Prefer the existing destination when priorities tie after a bell.
+  if (p.destination)
+    options.sort(
+      (a, b) =>
+        Number(b.key === p.destination) - Number(a.key === p.destination),
+    );
+  const input = { soul: s, options, period: clock(t).period };
+  try {
+    pick = planner(structuredClone(input));
+  } catch {}
+  const option = options.find((o) => o.key === pick?.key) || decide(input);
+  p.destination = option.key;
+  const q = npcs(t).find((n) => n.id === option.id),
+    why = decide({ ...input, options: [option] }).why;
+  if (!near(p, q)) {
+    const dir = s.walk && route(p, q, avoid);
+    if (dir) move(p, ...dir);
+    return;
+  }
+  if (option.op === "visit")
+    record(p, t, "Visit", "Explored " + rooms[q.room] + " near " + q.name, why);
+  else meet(p, q, t, option.op, why);
+  p.done[option.key] = day;
+  if ({ help: "Help", talk: "Connect", visit: "Explore" }[option.op] === s.goal)
+    p.progress++;
+}
+function command(w, key, a, now) {
+  if (a.op === "enroll") {
+    check(
+      a.adult === true && a.invite === w.invite,
+      "Adult tester and current invite required",
+    );
+    check(
+      typeof a.name === "string" &&
+        /^[A-Za-z][A-Za-z0-9]{1,11}$/.test(a.name) &&
+        [0, 1, 2, 3].includes(a.look),
+      "Use 2–12 letters or digits, starting with a letter",
+    );
+    check(
+      !w.players.some((p) => p.name.toLowerCase() === a.name.toLowerCase()),
+      "Name already taken",
+    );
+    key = random();
+    w.players.push({
+      id: w.players.length + 1,
+      auth: hash(key),
+      name: a.name,
+      look: a.look,
+      room: 0,
+      x: 8,
+      y: 6,
+      mode: "Live",
+      grade: 6,
+      age: 11,
+      log: [],
+      friends: {},
+      ledger: [],
+      helped: {},
+      soul: { ...defaults },
+      progress: 0,
+      done: {},
+      pending: false,
+    });
+  }
+  const p = w.players.find((q) => q.auth === hash(key));
+  check(p, "Invite needed");
+  const t = w.tick;
+  if (a.op === "move") {
+    check(p.mode === "Live");
+    if (now - (p.last ?? -500) >= 65) {
+      move(p, a.dx, a.dy);
+      p.last = now;
+    }
+  } else if (["talk", "help"].includes(a.op)) {
+    check(p.mode === "Live");
+    meet(
+      p,
+      npcs(t).find((q) => q.id === a.id),
+      t,
+      a.op,
+    );
+  } else if (a.op === "soul") {
+    const soul = validateSoul(a.soul);
+    if (soul.goal !== p.soul.goal) p.progress = 0;
+    p.soul = soul;
+    record(
+      p,
+      t,
+      "Reflection",
+      "Revised instructions. " + soul.reflection,
+      "Profile edit",
+    );
+  } else if (a.op === "mode") {
+    check(["Live", "AI"].includes(a.mode));
+    p.mode = a.mode;
+    record(p, t, "Control", "Switched to " + p.mode, "Human decision");
+  } else if (a.op === "dismiss") {
+    p.pending = false;
+  } else if (a.op === "wave") {
+    const q = w.players.find((u) => u.id === a.id);
+    check(p.mode === "Live" && q !== p && near(p, q));
+    record(q, t, "Wave", p.name + " waved at you!", "Nearby greeting");
+    record(p, t, "Wave", "Waved at " + q.name);
+  } else if (["create", "join", "leave", "project", "vote"].includes(a.op)) {
+    organize(w, p, a, check, record);
+  } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
+  w.online.set(p.id, now);
+  const { auth, ...me } = p;
+  return {
+    key,
+    state: {
+      ...summary(w, p),
+      me,
+      rooms,
+      doors,
+      choices,
+      periods,
+      ...clock(t),
+      tick: t,
+      students: npcs(t),
+      people: w.players
+        .filter((q) => q !== p)
+        .map((q) =>
+          publicAvatar({
+            ...q,
+            mode:
+              q.mode === "Live" &&
+              now - (w.online.get(q.id) ?? -Infinity) > 8000
+                ? "Away"
+                : q.mode,
+          }),
+        ),
+    },
+  };
+}
+export function open(path, invite, start = Date.now(), planner = decide) {
+  const online = new Map();
+  const db = new DatabaseSync(path);
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS world(id INTEGER PRIMARY KEY, body TEXT NOT NULL)",
+  );
+  const save = db.prepare("INSERT OR REPLACE INTO world VALUES(1,?)");
+  const load = () =>
+    JSON.parse(
+      db.prepare("SELECT body FROM world WHERE id=1").get()?.body ?? "null",
+    );
+  if (!load())
+    save.run(JSON.stringify({ ...society(), start, tick: 0, players: [] }));
+  function act(key, a, now = Date.now()) {
+    const w = load(),
+      target = Math.max(w.tick, Math.floor((now - w.start) / 10000));
+    const changed = w.tick !== target;
+    for (const p of w.players)
+      if (p.mode === "AI") {
+        if (target - w.tick > 96)
+          record(
+            p,
+            target - 96,
+            "Rest",
+            "Long absence: resumed last two days only",
+            "Catch-up limit",
+          );
+        for (let i = Math.max(w.tick + 1, target - 95); i <= target; i++)
+          autonomous(p, i, planner);
+      }
+    advance(w, target);
+    w.tick = target;
+    Object.defineProperty(w, "online", { value: online });
+    Object.defineProperty(w, "invite", { value: invite });
+    const result = a ? command(w, key, a, now) : null;
+    if (changed || a?.op) save.run(JSON.stringify(w));
+    return result;
+  }
+  return { act, close: () => db.close() };
+}
+const files = {
+  "/": "index.html",
+  "/app.js": "app.js",
+  "/art.js": "art.js",
+  "/style.css": "style.css",
+  "/sw.js": "sw.js",
+  "/app.webmanifest": "app.webmanifest",
+  "/192.png": "192.png",
+  "/512.png": "512.png",
+};
+const mime = {
+  html: "text/html",
+  js: "text/javascript",
+  css: "text/css",
+  webmanifest: "application/manifest+json",
+  png: "image/png",
+};
+if (import.meta.main) {
+  mkdirSync("data", { recursive: true });
+  const invite = process.env.SCHOOL_INVITE || random().slice(0, 12),
+    port = Number(process.env.PORT || 4173);
+  const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite);
+  setInterval(() => {
+    try {
+      g.act("", null);
+    } catch {
+      console.error("Clock save failed; will retry");
+    }
+  }, 3000);
+  createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    );
+    try {
+      check(
+        ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host),
+      );
+      if (req.method === "GET" && Object.hasOwn(files, req.url)) {
+        const file = files[req.url];
+        res.setHeader("Content-Type", mime[file.split(".").pop()]);
+        return res.end(
+          readFileSync(new URL("public/" + file, import.meta.url)),
+        );
+      }
+      check(
+        req.method === "POST" &&
+          req.url === "/play" &&
+          req.headers.origin === "http://" + req.headers.host &&
+          req.headers["content-type"] === "application/json",
+      );
+      let body = "";
+      req.setEncoding("utf8");
+      for await (const s of req) {
+        body += s;
+        check(body.length <= 8192);
+      }
+      const key =
+        req.headers.cookie?.match(/(?:^|; )mega=([a-f0-9]{48})(?:;|$)/)?.[1] ||
+        "";
+      const a = JSON.parse(body);
+      check(a && typeof a === "object" && !Array.isArray(a));
+      const result = g.act(key, a);
+      if (result.key !== key)
+        res.setHeader(
+          "Set-Cookie",
+          `mega=${result.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
+        );
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(result.state));
+    } catch (e) {
+      res.statusCode = e instanceof Refusal ? 403 : 400;
+      res.end(e instanceof Refusal ? e.message : "Request failed");
+    }
+  }).listen(port, "127.0.0.1", () =>
+    console.log(`http://localhost:${port} • adult test invite: ${invite}`),
+  );
+}
