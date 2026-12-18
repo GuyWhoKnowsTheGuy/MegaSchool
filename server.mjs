@@ -441,6 +441,9 @@ const mime = {
 };
 if (import.meta.main) {
   mkdirSync("data", { recursive: true });
+  const publicHost = process.env.SCHOOL_PUBLIC_HOST;
+  if (publicHost && !process.env.SCHOOL_INVITE) throw Error('Missing invite');
+  let windowEnd = 0, attempts = 0, accepted = 0;
   const invite = process.env.SCHOOL_INVITE || random().slice(0, 12),
     port = Number(process.env.PORT || 4173);
   const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite);
@@ -459,7 +462,8 @@ if (import.meta.main) {
     );
     try {
       check(
-        ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host),
+        (publicHost && req.headers.host === publicHost) ||
+        (req.socket.remoteAddress === "127.0.0.1" && ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host)),
       );
       if (req.method === "GET" && Object.hasOwn(files, req.url)) {
         const file = files[req.url];
@@ -471,7 +475,7 @@ if (import.meta.main) {
       check(
         req.method === "POST" &&
           req.url === "/play" &&
-          req.headers.origin === "http://" + req.headers.host &&
+          req.headers.origin === (publicHost === req.headers.host ? "https://" : "http://") + req.headers.host &&
           req.headers["content-type"] === "application/json",
       );
       let body = "";
@@ -485,11 +489,19 @@ if (import.meta.main) {
         "";
       const a = JSON.parse(body);
       check(a && typeof a === "object" && !Array.isArray(a));
+      if (publicHost && a.op === "enroll") {
+        if (Date.now() >= windowEnd) { windowEnd = Date.now() + 60000; attempts = accepted = 0; }
+        if (attempts >= 10 || accepted >= 20) {
+          res.statusCode = 429;
+          return res.end("Too many enrollments. Try again in one minute.");
+        }
+        if (a.invite === invite) accepted++; else attempts++;
+      }
       const result = g.act(key, a);
       if (result.key !== key)
         res.setHeader(
           "Set-Cookie",
-          `mega=${result.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
+          `mega=${result.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${publicHost ? "; Secure" : ""}`,
         );
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(result.state));
@@ -497,7 +509,7 @@ if (import.meta.main) {
       res.statusCode = e instanceof Refusal ? 403 : 400;
       res.end(e instanceof Refusal ? e.message : "Request failed");
     }
-  }).listen(port, "127.0.0.1", () =>
-    console.log(`http://localhost:${port} • adult test invite: ${invite}`),
+  }).listen(port, publicHost ? "0.0.0.0" : "127.0.0.1", () =>
+    console.log(publicHost ? `Ready: https://${publicHost}` : `http://localhost:${port} • adult test invite: ${invite}`),
   );
 }

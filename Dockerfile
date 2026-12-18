@@ -1,0 +1,7 @@
+FROM node:26-alpine
+WORKDIR /app
+COPY server.mjs planner.mjs society.mjs check.mjs game.test.mjs public-host.test.mjs ./
+COPY public ./public
+RUN node --test
+ENV PORT=8080 SCHOOL_PUBLIC_HOST=megaschool-development.up.railway.app
+CMD ["sh", "-ec", "test \"$RAILWAY_VOLUME_MOUNT_PATH\" = /app/data; chown node:node /app/data; chmod 700 /app/data; exec node --import ./check.mjs server.mjs"]
