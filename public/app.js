@@ -5,7 +5,8 @@ const $ = (id) => document.getElementById(id),
   content = $("content");
 let s,
   look = 0,
-  busy = false,
+  busy = 0,
+  target = null,
   held = "",
   last = 0;
 const el = (tag, text, parent = content) => {
@@ -20,7 +21,7 @@ function btn(text, fn, parent) {
   return b;
 }
 function show(title) {
-  held = "";
+  stop();
   content.replaceChildren();
   el("h2", title);
   if (!dialog.open) dialog.showModal();
@@ -32,7 +33,7 @@ function error(msg) {
 }
 let queue = Promise.resolve();
 function send(op, args = {}, done) {
-  busy = true;
+  busy++;
   queue = queue
     .then(async () => {
       const res = await fetch("/play", {
@@ -45,6 +46,7 @@ function send(op, args = {}, done) {
         if (message === "Invite needed") {
           $("start").hidden = false;
           $("play").hidden = true;
+          stop();
           s = null;
           return;
         }
@@ -59,8 +61,8 @@ function send(op, args = {}, done) {
       if (done) done();
       if (initial) welcome();
     })
-    .catch((e) => error(e.message))
-    .finally(() => (busy = false));
+    .catch((e) => { stop(); error(e.message); })
+    .finally(() => (busy--));
   return queue;
 }
 function welcome() {
@@ -159,7 +161,7 @@ function render() {
     p.mode === "AI"
       ? "AI · " + (p.log[0]?.text || "Watching")
       : nearby().length
-        ? "Talk to " +
+        ? "Tap to walk · Talk to " +
           nearby()
             .map((q) => q.name)
             .join(", ")
@@ -167,10 +169,11 @@ function render() {
           ? "Tap board for " +
             (p.room === 3 ? "clubs" : "schedule") +
             " · Exit ↓ HALL"
-          : "Walk up through a door · Arrows / WASD · E to talk";
+          : "Tap to walk · Tap a door or classmate";
 }
-function talk() {
-  const list = nearby();
+function talk(person) {
+  stop();
+  const list = person ? [person] : nearby();
   if (!list.length) {
     show("Say hello");
     el("p", "Move within two tiles of a student.");
@@ -203,7 +206,7 @@ function talk() {
       );
   }
 }
-$("talk").onclick = talk;
+$("talk").onclick = () => talk();
 function journal() {
   show(s.me.mode === "AI" ? "While away" : "Notebook");
   el("small", `${s.me.soul.goal} · ${s.me.progress} AI goal actions`);
@@ -258,32 +261,65 @@ window.onkeydown = (e) => {
     e.key;
   if (Object.hasOwn(keys, k)) {
     e.preventDefault();
+    target = null;
     held = k;
     step(k);
   } else if (e.key === "e") talk();
 };
-window.onkeyup =
-  window.onblur =
-  window.onpointerup =
-  window.onpointercancel =
-    () => (held = "");
-for (const b of document.querySelectorAll("[data-k]"))
-  b.onpointerdown = (e) => {
-    b.setPointerCapture(e.pointerId);
-    held = b.dataset.k;
-    step(held);
-  };
+function stop() {
+  held = "";
+  target = null;
+}
+window.onkeyup = () => (held = "");
+window.onblur = stop;
+document.addEventListener("visibilitychange", stop);
+
+// Search the current room only. Door transitions need one final outward step.
+function direction(p, goal) {
+  const open = [{ x: p.x, y: p.y }], seen = new Set([p.y * 17 + p.x]);
+  for (const tile of open) {
+    if (tile.x === goal.x && tile.y === goal.y) return tile.first;
+    for (const [key, [dx, dy]] of Object.entries(keys)) {
+      const x = tile.x + dx, y = tile.y + dy, id = y * 17 + x;
+      if (x < 0 || x >= 17 || y < 3 || y > 9 || seen.has(id)) continue;
+      if (p.room && (y === 5 || y === 8) &&
+          ((x >= 2 && x <= 5) || (x >= 11 && x <= 14))) continue;
+      seen.add(id);
+      open.push({ x, y, first: tile.first || key });
+    }
+  }
+}
+function walk() {
+  const p = s.me;
+  if (dialog.open || p.mode !== "Live" || target.room !== p.room) return stop();
+  if (target.person !== undefined) {
+    const q = [...s.students, ...s.people].find(q => q.id === target.person);
+    if (!q || q.room !== p.room) return stop();
+    if (Math.abs(q.x-p.x) + Math.abs(q.y-p.y) <= 2) return talk(q);
+    target.x = q.x;
+    target.y = q.y;
+  }
+  if (p.x === target.x && p.y === target.y) {
+    if (target.exit) step(target.exit);
+    else stop();
+    return;
+  }
+  const next = direction(p, target);
+  if (next) step(next);
+  else stop();
+}
 function frame(t) {
   if (s) {
     if (held && !busy && t - last > 150) step(held);
-    paint($("map"), s, t);
+    if (target && !busy && t - last > 115) walk();
+    paint($("map"), s, t, target);
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 send();
 setInterval(() => {
-  if (s && !busy && !held) send();
+  if (s && !busy && !held && !target) send();
 }, 1500);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 function clubs() {
@@ -384,12 +420,28 @@ function election(rank = []) {
 }
 btn("Clubs", clubs, $("tools"));
 $("map").onclick = (e) => {
-  const rect = $("map").getBoundingClientRect();
-  const x = ((e.clientX - rect.left) / rect.width) * 408,
-    y = ((e.clientY - rect.top) / rect.height) * 240;
-  if (s.me.room === 3 && y < 70) clubs();
-  else if (s.me.room && y < 70) {
+  stop();
+  if (!s || dialog.open) return;
+  const map = $("map"), rect = map.getBoundingClientRect();
+  const x = (e.clientX - rect.left - map.clientLeft) * map.width / map.clientWidth,
+    y = (e.clientY - rect.top - map.clientTop) * map.height / map.clientHeight;
+  const {room, mode} = s.me;
+  if (room && y < 70 && x >= 130 && x <= 278) {
+    if (room === 3) return clubs();
     show("Bell schedule");
     s.periods.forEach((p, i) => el("article", `${8 + i}:00 · ${p}`));
-  } else if (s.me.mode === "Live") talk();
+    return;
+  }
+  if (mode !== "Live") return;
+  const door = s.doors.find(col => Math.abs(x - (col * 24 + 12)) <= 26);
+  const person = [...s.students, ...s.people].find(q => q.room === room &&
+    Math.abs(x - (q.x * 24 + 12)) <= 12 && y >= q.y * 24 - 18 && y < q.y * 24 + 24);
+  if (!room && y < 79 && door !== undefined)
+    target = { room, x: door, y: 3, exit: "ArrowUp" };
+  else if (room && y >= 219 && Math.abs(x - 204) <= 36)
+    target = { room, x: 8, y: 9, exit: "ArrowDown" };
+  else if (person)
+    target = { room, x: person.x, y: person.y, person: person.id };
+  else if (y >= 72)
+    target = { room, x: Math.floor(x / 24), y: Math.floor(y / 24) };
 };

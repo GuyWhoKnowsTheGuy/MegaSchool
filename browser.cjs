@@ -59,7 +59,62 @@ const { chromium } = require("playwright"),
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await shot("phone");
-    await page.locator("[data-k=ArrowLeft]").tap();
+    const tap = async (x, y) => {
+      const [left, top] = await page.locator("#map").evaluate((m, [x,y]) => {
+        const box = m.getBoundingClientRect();
+        return [box.left + m.clientLeft + x * m.clientWidth / m.width,
+          box.top + m.clientTop + y * m.clientHeight / m.height];
+      }, [x,y]);
+      await page.touchscreen.tap(left, top);
+    };
+    const state = () => page.evaluate(async () => (await fetch("/play", {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"
+    })).json());
+    const arrive = async (room, x, y) => {
+      for (let i=0; i<45; i++) {
+        const {me} = await state();
+        if (me.room === room && me.x === x && me.y === y) return;
+        await page.waitForTimeout(120);
+      }
+      const {me} = await state();
+      assert.deepEqual([me.room,me.x,me.y], [room,x,y]);
+    };
+    await arrive(0,9,6);
+    await tap(36, 204);
+    await arrive(0,1,8);
+    assert.equal(await page.locator("#pad").count(), 0);
+    const kit = (await state()).students.find(q => q.name === "Kit");
+    await tap(kit.x * 24 + 12, kit.y * 24 + 10);
+    await page.getByRole("heading", {name:"Kit • NPC"}).waitFor({timeout:5000});
+    await page.locator("#close").click();
+    await tap(60, 42);
+    await arrive(1,8,8);
+    await tap(204, 35);
+    await page.getByText("Bell schedule", {exact:true}).waitFor();
+    await page.locator("#close").click();
+    await tap(84, 228);
+    await arrive(1,3,9);
+    await tap(84, 156);
+    await arrive(1,3,6);
+    await tap(84, 132);
+    await page.waitForTimeout(350);
+    await arrive(1,3,6);
+    await tap(204, 232);
+    await arrive(0,2,3);
+    await tap(396, 228);
+    await tap(204, 156);
+    await arrive(0,8,6);
+    await tap(396, 228);
+    await page.waitForTimeout(300);
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(350);
+    const stopped = (await state()).me;
+    await page.waitForTimeout(400);
+    await arrive(0,stopped.x,stopped.y);
+    assert.ok(stopped.x < 16);
+    await tap(204,156);
+    await arrive(0,8,6);
+    console.log("Touch routes, classmate, board, exits, retarget and keyboard cancel passed");
     await click("Clubs");
     await click("Join Lantern Club");
     await click("Paint a tile");

@@ -164,7 +164,7 @@ function hall(room, rooms) {
   }
 }
 const pos = new Map();
-export function paint(canvas, s, now) {
+export function paint(canvas, s, now, target) {
   c = canvas.getContext("2d");
   const p = s.me;
   for (let i = 0; i < 17; i++)
@@ -190,6 +190,13 @@ export function paint(canvas, s, now) {
     }
   }
   hall(p.room, s.rooms);
+  if (target && target.room === p.room) {
+    const x = target.x * 24 + 12, y = target.y * 24 + 12;
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+      r(x + dx * 8 - 2, y + dy * 8 - 2, 5, 5, ink);
+      r(x + dx * 8 - 1, y + dy * 8 - 1, 3, 3, "#71ffe0");
+    }
+  }
   for (const q of [...s.students, ...s.people, p].filter(
     (q) => q.room === p.room,
   )) {

@@ -14,7 +14,7 @@ node server.mjs
 
 Open http://localhost:4173 in Chrome. Use the invite printed in your terminal, a fictional nickname and the adult confirmation. Click the portrait to cycle looks. Use the browser install command for a standalone window where supported. Keep this browser profile: the 30-day HttpOnly cookie is the only key. Clearing it loses access; no recovery yet. Ctrl+C stops the process. Restart in the same directory. Existing cookies still work even though the invitation rotates.
 
-1. Talk to Pico (E), help test the chime and look in Notebook. Move with arrows, WASD or the touch pad. Walk up through ART, LUNCH, OFFICE or LAB. Tap the board for schedules or clubs. Return through the bottom center.
+1. Talk to Pico (E), help test the chime and look in Notebook. Tap the floor to walk, a classmate to approach and interact, or a door to change rooms. Tap HALL to return. Arrow keys and WASD still work and cancel a tap route. Tap the board for schedules or clubs. Return through the bottom center.
 2. In Art, walk toward Tansy. Start AI → choose Art and Help, type Kindness, allow travel, chat and help, then Save & start AI. Close the tab for 30 seconds with the server running. Reopen and review the reasons and result. Try Solo instead. Go live to take the controls back.
 3. Join Lantern Club in Clubs, add a mosaic tile, open Election, choose preferences in order and submit. Refresh results after a minute. Another invited adult can use a separate browser profile on the same machine to wave, collaborate or vote. Avatars show Live, AI or Away; untagged classmates are scripted NPCs. Players can share tiles. No open text chat.
 
