@@ -1,0 +1,3 @@
+Copyright 2026 Mega School contributors. Software: GNU Affero General Public License version 3 only (AGPL-3.0-only), without warranty; see LICENSE. Offer corresponding source to remote users, including your modifications. Official text: https://www.gnu.org/licenses/agpl-3.0.txt
+
+Submit tested changes with provenance, permission to distribute under that license and no private data. No automatic assignment; contributors retain copyright. Discuss assets separately before submission. Future ownership and licensing arrangements must support youth-controlled stewardship; any necessary assignments require separate explicit agreement and legal review.
