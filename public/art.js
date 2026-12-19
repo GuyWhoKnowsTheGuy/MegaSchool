@@ -25,7 +25,7 @@ const palette = [
   ["#a84434", "#ffd49e", gold],
   ["#453264", "#cb8254", "#9291fd"],
 ];
-function kid(x, y, i, step = 0) {
+function kid(x, y, i, step = 0, facing = null) {
   const [hair, skin, shirt] = palette[i];
   c.save();
   c.translate(Math.round(x) - 8, Math.round(y) - 15);
@@ -42,11 +42,19 @@ function kid(x, y, i, step = 0) {
   r(0, 6, 16, 5, ink);
   r(2, 6, 12, 6, skin);
   r(4, 11, 8, 2, skin);
+  const turn = Math.sign(facing?.x || 0);
+  c.save();
+  c.translate(turn*2,0);
   r(4, 7, 2, 3, ink);
   r(10, 7, 2, 3, ink);
   r(7, 11, 2, 1, ink);
   r(2, 10, 2, 1, pink);
   r(12, 10, 2, 1, pink);
+  c.restore();
+  if (turn) r(turn > 0 ? 2 : 12, 6, 2, 6, hair);
+  if (facing && !turn && facing.y < 0) {
+    r(2,5,12,7,hair); r(4,11,8,2,hair); r(5,13,6,5,shirt);
+  }
   r(3, 0, 10, 3, ink);
   r(2, 2, 12, 4, hair);
   r(4, 1, 8, 2, hair);
@@ -167,7 +175,7 @@ const pos = new Map();
 // Keep the saved mode and wire protocol compatible with existing worlds.
 export const modeLabel = (mode) => mode === "AI" ? "Auto" : mode;
 
-export function paint(canvas, s, now, target) {
+export function paint(canvas, s, now, target, partner) {
   c = canvas.getContext("2d");
   const p = s.me;
   for (let i = 0; i < 17; i++)
@@ -211,13 +219,17 @@ export function paint(canvas, s, now, target) {
       y = prev.y + (y - prev.y) * 0.24;
     }
     pos.set(q.id, { room: p.room, x, y });
+    const other = partner && (q === p ? partner : q.id === partner.id ? p : null);
+    if (other && other.x === q.x && other.y === q.y) x += q === p ? 10 : -10;
     let walking = Math.abs(prev.x - x) + Math.abs(prev.y - y) > 0.15;
     kid(
       x,
       y + (Math.sin(now / 370 + q.x) > 0 ? 1 : 0),
       q.look,
       walking ? Math.round(Math.sin(now / 48)) : 0,
+      other && {x: other.x - q.x || (other.y === q.y ? (q === p ? -1 : 1) : 0), y: other.y - q.y},
     );
+    if (other) continue;
     let text =
         q === p
           ? "YOU · " + modeLabel(q.mode).toUpperCase()
@@ -230,4 +242,91 @@ export function paint(canvas, s, now, target) {
     if (q.mode === "NPC" && p.helped[q.id] === s.day)
       label("♥", x + 10, y - 9, pink, 12);
   }
+}
+// Prologue: use the same palette and actors as the playable hall.
+export function stage(canvas, scene, speaker, t) {
+  c = canvas.getContext("2d");
+  const beat = Math.floor(t * 6), step = beat % 2 ? 1 : -1;
+  const sky = "#9adbdc", grass = "#6eaf80", wood = "#ce8057";
+  function actor(x, y, look, role, walking = false, scale = 2) {
+    const active = role && role === speaker;
+    c.save();
+    c.translate(Math.round(x), y - (active && beat % 4 === 1 ? 2 : 0));
+    c.scale(scale, scale);
+    kid(0, 0, look, walking ? step : 0);
+    if (role === "Johnson") {
+      r(-7,-15,14,4,ink); r(-5,-16,10,2,ink);
+      r(-5,-2,10,5,ink); label("H",0,3,paper,6);
+    } else if (role === "Principal" || role === "Tommy") {
+      r(-6,-9,12,3,ink); r(-5,-8,3,1,sky); r(2,-8,3,1,sky);
+      if (role === "Principal") r(-6,-14,12,4,"#cebec9");
+    } else if (role === "Kid in the cap") {
+      r(-7,-14,14,4,teal); r(-8,-11,10,2,paper);
+    } else if (role === "May") {
+      r(-5,-9,10,3,ink); r(-4,-8,3,1,paper); r(1,-8,3,1,paper);
+    } else if (role === "Ashley") {
+      r(-7,-14,14,4,ink);r(-8,-12,3,14,ink);r(5,-12,3,14,ink);
+    } else if (role === "Quarterback") {
+      r(-5,-2,10,5,paper);label("12",0,3,ink,6);
+    }
+    if (active) for(let j=0;j<3;j++) r(j-3,j-22,6-2*j,1,gold);
+    c.restore();
+  }
+  function tree(x,y) {
+    r(x-4,y-45,8,45,"#78485a");
+    for(let j=0;j<3;j++) {
+      r(x-27+j*6,y-53-j*10,54-j*12,26,"#357767");
+      r(x-27+j*6,y-53-j*10,45-j*12,16,grass);
+    }
+  }
+  function crowd(y, moving = false) {
+    for(let j=0;j<3;j++) for(let i=-2;i<20;i++) {
+      const n=i+2+j*19;
+      kid(i*19+j%2*9+(moving ? (t*33)%19 : 0),y+j*15+(beat+n)%3,n%4,moving?step:0);
+    }
+  }
+  r(0,0,320,160,sky);
+  if (scene === "office") {
+    r(0,0,320,115,"#ddab87");r(0,110,320,50,"#915665");
+    for(let x=0;x<320;x+=32) r(x,112,2,48,"#744663");
+    for(let x=110;x<225;x+=39){box(x,10,38,57,sky);r(x+2,49,34,16,grass);r(x,31,38,2,paper);}
+    box(10,13,72,34,ink);label("EVILLE HIGH",46,28,gold);label("OFFICE",46,40,paper,7);
+    plant(287,113);
+    actor(94,105,0,"Principal",false,3);actor(225,114,1,"Johnson",false,3);
+    box(43,111,142,40,wood);box(39,106,150,9,"#ffbe76");
+    box(109,101,40,6,paper);box(56,91,29,15,teal);label("E",70,102,paper);
+    return;
+  }
+  if (scene === "gym") {
+    r(0,0,320,160,"#d98d5b");r(0,0,320,88,"#534072");
+    for(let i=0;i<320;i+=40){box(i,0,40,26,teal);label("★",i+20,17,gold,13);}
+    box(84,4,152,34,ink);label("EVILLE HIGH",160,19,paper,14);label("CHAMPIONSHIP FRIDAY",160,31,gold,8);
+    crowd(49);r(0,93,320,4,paper);r(158,97,4,63,paper);
+    actor(72,128,2,"Quarterback",false,2.7);actor(230,128,0,"Principal",false,2.7);
+    box(205,126,50,34,wood);label("E",230,149,paper,18);
+    return;
+  }
+  r(0,69,320,91,grass);
+  if (scene === "walk") {
+    for(let x=0;x<340;x+=104){
+      box(x,32,83,60,"#ffe0a6");for(let i=0;i<7;i++)r(x-5+5*i,30-4*i,93-10*i,5,"#995065");
+      box(x+13,48,23,21,sky);box(x+45,52,20,40,teal);tree(x+87,95);
+    }
+    r(0,110,320,44,"#f5ccaa");for(let i=0;i<320;i+=46)r(i,110,2,44,wood);
+    actor(87+Math.min(111,t*46),128,3,"Ashley",t<2.4,2.8);
+    return;
+  }
+  box(54,21,212,60,wood);box(119,10,82,71,"#f1c495");
+  for(let i=0;i<10;i++)box(65+i*19,35,15,18,sky);
+  box(137,56,46,25,ink);label("EVILLE HIGH",160,26,ink,10);
+  tree(27,86);tree(296,86);
+  if(scene === "exit") {
+    r(0,101,320,59,"#ecc28e");crowd(89,true);crowd(133,true);
+    actor(50+t*34,138,1,"Johnson",true);actor(96+t*34,141,2,"Quarterback",true);return;
+  }
+  crowd(80);r(0,114,320,46,"#428675");r(0,137,320,23,"#315b60");
+  ["Johnson","Quarterback","May","Tommy","Kid in the cap","Student","Allen"].forEach((role,i)=>{
+    const x=22+46*i;actor(x,129+i%2*11,[1,2,3,1,2,3,0][i],role,false,2);
+    if(scene === "phones" && t>i*.21){box(x+9,108,12,20,ink);r(x+11,110,8,14,sky);}
+  });
 }

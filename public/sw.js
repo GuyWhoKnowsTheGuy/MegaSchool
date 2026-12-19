@@ -3,13 +3,14 @@ const shell = [
   "/app.js",
   "/eligibility.js",
   "/art.js",
+  "/pilot.js",
   "/style.css",
   "/192.png",
   "/512.png",
   "/app.webmanifest",
 ];
 self.oninstall = (e) =>
-  e.waitUntil(caches.open("sunbeam1").then((c) => c.addAll(shell)));
+  e.waitUntil(caches.open("eville-pilot1").then((c) => c.addAll(shell)));
 self.onfetch = (e) => {
   if (
     e.request.method === "GET" &&

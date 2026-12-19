@@ -1,4 +1,4 @@
-# Mega School • Sunbeam Middle
+# Mega School • Eville Middle
 
 A non-canonical school RPG for invited adult developers. Invent a sixth grader, meet classmates and see what your representative makes of the instructions you give it. No payment, hosted service, API key, build step or runtime package installation.
 
@@ -33,6 +33,12 @@ Use one unprivileged process per world, loopback only, on a trusted machine. Kee
 - Optional browser check: install Google Chrome, `npm install --no-save --package-lock=false playwright@1.66.0`, then `node browser.cjs` (port 4287). Uses an isolated in-memory world, checks manifest and service worker, exercises keyboard, touch emulation, a club, ballot, closed-tab Auto and return, and saves screenshots under `data/screens/`.
 
 This is not age assurance. The operator must invite adults only. Real cohort gates interaction; the simulated age never grants real access. A shared test invite does not enforce one account per person. Do not use sensitive data. Nicknames, club names, presence and aggregate outcomes are shared. Profiles, NPC interactions and ledgers are private to the player through the API, not encrypted against the operator. Rankings are stored server-side; small results can reveal choices. No minor access or public launch before age assurance, applicable parental consent, moderation, reporting, privacy and retention controls, secure authentication, abuse prevention, legal review and security testing.
+
+## Commonwealth opening
+
+Successful new enrollment starts the skippable pilot before the fee notice. Pause and step through with Next, or mute the score and typing sounds. RPG scenes use speech windows alongside subtitles. Ashley’s illustrated sequence holds each panel for three seconds. Notebook → Story → Watch again replays the prologue and returns to the Notebook without opening registration. The shared world clock keeps running.
+
+NPCs speak on the map. Tap the text or press Enter to reveal the line immediately, then choose a response below the map. Escape or Goodbye ends the conversation. If a classmate walks out of range, approach them again. Reloading goes directly to the outstanding notice. Neither watching nor skipping acknowledges it. The opening uses local panel crops from [Commonwealth issue 1](https://guywhoknowstheguy.github.io/commonwealth/) (page 14 and pages 17–22); see ASSETS-LICENSE.md. The story gives the player a goal; earning and paying are not implemented yet.
 
 ## Registration notice
 

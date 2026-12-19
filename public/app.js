@@ -1,6 +1,8 @@
 // AGPL-3.0-only
 import { eligibility, eligibilityWarning } from "./eligibility.js";
 import { paint, portrait, modeLabel } from "./art.js";
+import { pilot, speech } from "./pilot.js";
+let stopPilot, conversation, voice;
 const $ = (id) => document.getElementById(id),
   dialog = document.querySelector("dialog"),
   content = $("content");
@@ -22,6 +24,7 @@ function btn(text, fn, parent) {
   return b;
 }
 function show(title) {
+  endConversation();
   stop();
   content.replaceChildren();
   el("h2", title).id = "dialogTitle";
@@ -85,6 +88,7 @@ function send(op, args = {}, done) {
           $("start").hidden = false;
           $("play").hidden = true;
           closeDialog();
+          endConversation();
           stop();
           s = null;
           return;
@@ -97,6 +101,14 @@ function send(op, args = {}, done) {
       $("start").hidden = true;
       $("play").hidden = false;
       $("error").textContent = "";
+      if (op === "enroll" && s.me.account && !s.me.account.acknowledged && !stopPilot) {
+        $("close").hidden = true;
+        show("Commonwealth");
+        stopPilot = pilot(dialog, content, () => {
+          stopPilot = null;
+          accountView(s.me.account);
+        });
+      }
       render();
       if (done) done();
       if (initial) welcome();
@@ -110,8 +122,10 @@ const dollars = new Intl.NumberFormat("en-US", {
   currency: "USD",
 });
 function closeDialog() {
+  stopPilot?.();
+  stopPilot = null;
   dialog.close();
-  dialog.classList.remove("receipt");
+  dialog.classList.remove("receipt", "replay");
   dialog.oncancel = null;
   $("close").hidden = false;
 }
@@ -128,7 +142,9 @@ function accountView(account) {
   $("balance").textContent = amount;
   $("balance").classList.toggle("negative", balance < 0);
   $("deadline").textContent = due;
+  if (stopPilot && (!acknowledged || dialog.classList.contains("replay"))) return;
   if (acknowledged) {
+    if (stopPilot) closeDialog();
     if (dialog.classList.contains("receipt")) closeDialog();
     return;
   }
@@ -136,7 +152,7 @@ function accountView(account) {
     dialog.classList.add("receipt");
     $("close").hidden = true;
     dialog.oncancel = (event) => event.preventDefault();
-    show("★ Sunbeam Middle School");
+    show("★ Eville Middle School");
     el("h3", "Welcome to sixth grade!");
     el("p", "Your registration is complete.");
     const bill = el("div", "");
@@ -146,6 +162,7 @@ function accountView(account) {
     el("span", "Available balance", bill);
     el("span", amount, bill).className = "negative";
     el("p", "").id = "notice-due";
+    el("p", "Your first goal: find a way to pay the registration fee.");
     el("small", "In-game currency only");
     const ok = btn("OK", () => send("ackRegistration"));
     ok.className = "gold";
@@ -290,6 +307,7 @@ function nearby() {
 function render() {
   const p = s.me;
   accountView(p.account);
+  updatePartner();
   mode.textContent = p.mode === "AI" ? "Go Live" : "Start Auto";
   $("talk").disabled = p.mode === "AI";
   $("clock").textContent = `Day ${s.day} · ${s.time} · ${s.period}`;
@@ -311,6 +329,69 @@ function render() {
             " · Exit ↓ HALL"
           : "Tap to walk · Tap a door or classmate";
 }
+function endConversation() {
+  if (!conversation) return;
+  conversation.window.box.remove();
+  conversation = null;
+  $("answers").replaceChildren();
+  $("answers").hidden = true;
+}
+function converse(q, saved = false) {
+  endConversation();
+  stop();
+  const done = s.me.helped[q.id] === s.day;
+  try { voice ??= new AudioContext(); } catch { /* text only */ }
+  const window = speech($("world"), q.name + " • NPC", done ? q.thanks : q.line, voice);
+  const turn = conversation = {id:q.id, window, start:performance.now(), partner:q};
+  const answers = $("answers");
+  answers.hidden = false;
+  if (saved) el("small", "Saved in your private notebook.", answers);
+  if (!done) {
+    const help = btn("Help " + q.name, () => {
+      help.disabled = true;
+      send("help", {id:q.id}, () => {
+        if (conversation === turn) converse(q, true);
+      }).finally(() => { help.disabled = false; });
+    }, answers);
+    help.className = "gold";
+  }
+  btn("Goodbye", () => { endConversation(); $("talk").focus(); }, answers);
+  for (const b of answers.querySelectorAll("button")) b.disabled = true;
+  window.box.tabIndex = 0;
+  window.box.onclick = () => revealTurn(Infinity);
+  updatePartner();
+  window.box.focus({preventScroll:true});
+  answers.scrollIntoView({block:"nearest"});
+}
+function revealTurn(now) {
+  const turn = conversation;
+  if (!turn || turn.ready) return;
+  if (turn.window.reveal(Math.max(0,now-turn.start)/1000, now === Infinity)) {
+    turn.ready = true;
+    turn.window.box.classList.add("ready");
+    for (const b of $("answers").querySelectorAll("button")) b.disabled = false;
+  }
+}
+function updatePartner() {
+  if (!conversation) return;
+  const q = nearby().find(person => person.id === conversation.id);
+  if (!q || s.me.mode !== "Live") return endConversation();
+  conversation.partner = q;
+  const map = $("map"), scale = map.clientWidth/map.width;
+  const overlap = q.x === s.me.x && q.y === s.me.y;
+  const x = q.x*24 + (overlap ? 2 : 12), y = Math.min(q.y,s.me.y)*24 - 4;
+  const {box} = conversation.window;
+  const top = y*scale - box.offsetHeight - 13;
+  const bottom = (Math.max(q.y,s.me.y)*24+23)*scale + 13;
+  const coversFace = s.students.concat(s.people).some(other =>
+    other.room === q.room && other.id !== q.id && other.y < Math.min(s.me.y,q.y) &&
+    (other.y*24+12)*scale > top && Math.abs(other.x-q.x)*24*scale < box.offsetWidth/2+8*scale);
+  const below = top < 0 || (coversFace && bottom+box.offsetHeight < map.clientHeight);
+  box.classList.toggle("below", below);
+  conversation.window.place(map.clientLeft+x*scale, map.clientTop+y*scale);
+  if (below) box.style.top = `${map.clientTop+bottom}px`;
+}
+new ResizeObserver(updatePartner).observe($("map"));
 function talk(person) {
   stop();
   const list = person ? [person] : nearby();
@@ -322,19 +403,9 @@ function talk(person) {
   function visit(q) {
     if (q.mode !== "NPC")
       return send("wave", { id: q.id }, () => dialog.close());
+    dialog.close();
     send("talk", { id: q.id }, () => {
-      show(q.name + " • NPC");
-      const done = s.me.helped[q.id] === s.day;
-      el("p", done ? q.thanks : q.line);
-      if (!done)
-        btn("Help " + q.name, () =>
-          send("help", { id: q.id }, () => {
-            show("★ " + q.name);
-            el("p", q.thanks);
-            el("small", "Saved in your private notebook.");
-          }),
-        );
-      btn("Goodbye", () => dialog.close());
+      if (!dialog.open && s.me.mode === "Live") converse(q);
     });
   }
   if (list.length === 1) visit(list[0]);
@@ -347,8 +418,31 @@ function talk(person) {
   }
 }
 $("talk").onclick = () => talk();
+const unlockedStories = [{
+  title: "Commonwealth — Prologue",
+  description: "One week before your first day at Eville Middle School.",
+  play: pilot,
+}];
 function journal() {
   show(s.me.mode === "AI" ? "While away" : "Notebook");
+  el("h3", "Story");
+  for (const story of unlockedStories) {
+    const entry = el("article", "");
+    el("b", story.title, entry);
+    el("p", story.description, entry);
+    btn("Watch again", () => {
+      $("close").hidden = true;
+      show("Commonwealth");
+      dialog.classList.add("replay");
+      stopPilot = story.play(dialog, content, () => {
+        stopPilot = null;
+        dialog.classList.remove("replay");
+        $("close").hidden = false;
+        journal();
+        $("close").focus();
+      });
+    }, entry);
+  }
   el("small", `${s.me.soul.goal} · ${s.me.progress} Auto goal actions`);
   btn("Refine instructions", profile);
   if (s.me.pending) {
@@ -395,6 +489,15 @@ function step(k) {
   send("move", { dx, dy });
 }
 window.onkeydown = (e) => {
+  if (conversation) {
+    if (e.key === "Escape") endConversation();
+    if (["Enter", " ", "e"].includes(e.key) && e.target === conversation?.window.box) {
+      e.preventDefault();
+      if (!conversation.ready) revealTurn(Infinity);
+      else $("answers").querySelector("button:not(:disabled)")?.focus();
+    }
+    return;
+  }
   if (!s || dialog.open || e.repeat || s.me.mode !== "Live") return;
   const k =
     { w: "ArrowUp", a: "ArrowLeft", s: "ArrowDown", d: "ArrowRight" }[e.key] ||
@@ -452,7 +555,8 @@ function frame(t) {
   if (s) {
     if (held && !busy && t - last > 150) step(held);
     if (target && !busy && t - last > 115) walk();
-    paint($("map"), s, t, target);
+    revealTurn(t);
+    paint($("map"), s, t, target, conversation?.partner);
   }
   requestAnimationFrame(frame);
 }
@@ -562,6 +666,7 @@ btn("Clubs", clubs, $("tools"));
 $("map").onclick = (e) => {
   stop();
   if (!s || dialog.open) return;
+  if (conversation) return revealTurn(Infinity);
   const map = $("map"), rect = map.getBoundingClientRect();
   const x = (e.clientX - rect.left - map.clientLeft) * map.width / map.clientWidth,
     y = (e.clientY - rect.top - map.clientTop) * map.height / map.clientHeight;

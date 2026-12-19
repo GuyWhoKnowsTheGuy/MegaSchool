@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#242040" />
-    <title>Mega School • Sunbeam Middle</title>
+    <title>Mega School • Eville Middle</title>
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="icon" href="/192.png" />
@@ -13,7 +13,7 @@
     <main>
       <header>
         <strong>MEGA <b>SCHOOL</b></strong
-        ><span id="clock">★ SUNBEAM MIDDLE</span>
+        ><span id="clock">★ EVILLE MIDDLE</span>
       </header>
       <p id="loading">
         Opening school… If this message stays here, restart the game server and
@@ -80,7 +80,10 @@
           <span>Balance <span id="balance"></span></span>
           <span id="deadline"></span>
         </div>
-        <canvas id="map" width="408" height="240"></canvas>
+        <div id="world">
+          <canvas id="map" width="408" height="240"></canvas>
+        </div>
+        <div id="answers" hidden></div>
         <div class="line" id="hint"></div>
         <nav id="tools">
           <button id="talk" class="gold">Talk</button

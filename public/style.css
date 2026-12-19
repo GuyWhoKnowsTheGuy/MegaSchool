@@ -296,3 +296,88 @@ article h3 {
     flex: 1 0 27%;
   }
 }
+/* A single modal owns the opening and the subsequent receipt. */
+dialog.pilot {
+  width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  padding: 0; background: #090813; border: 0; border-radius: 0;
+}
+.pilot::backdrop, dialog.black { background: black; }
+.pilot #content {
+  width: min(100%, 1080px); height: 100%; margin: auto;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  padding: 2dvh 12px max(12px, env(safe-area-inset-bottom));
+}
+.pilot h2 {
+  font: bold clamp(11px, 2vh, 16px) monospace; letter-spacing: .32em;
+  text-transform: uppercase; text-align: center; color: #bcb4d8;
+}
+.screen { position: relative; }
+.screen img, .screen canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+}
+.screen canvas { image-rendering: pixelated; }
+.subtitles {
+  width: min(100%, 800px); min-height: 6em; margin: 0 auto;
+  font: 500 clamp(17px, 2.6vw, 24px)/1.35 system-ui;
+  padding: 12px 4px; text-align: center; text-wrap: balance;
+}
+.subtitles strong { font: bold .75em monospace; letter-spacing: .1em; text-transform: uppercase; text-shadow: none; }
+.transport { display: flex; justify-content: center; flex-wrap: wrap; }
+.transport button { background: #242234; color: #e0dff2; padding: 9px; font-size: 14px; min-height: 42px; }
+.transport button:focus-visible { outline: 2px solid #ffce55; }
+.black h2 { visibility: hidden; }
+.black .subtitles { grid-row: 2 / 4; align-self: center; min-height: 0; font: italic clamp(28px,5vw,56px) Georgia,serif; color:white; }
+.black .screen { display:none; }
+.black .transport { opacity: 0; }
+.black .transport:focus-within:has(:focus-visible) { opacity: 1; }
+.black.paused .transport { opacity: 1; }
+@media (orientation: portrait) {
+  .pilot:not(.black) #content { grid-template-rows: auto 1fr auto 1fr; }
+  .pilot:not(.black) .screen { align-self: end; height: min(100%, 82vw); }
+  .pilot:not(.black) .screen:has(canvas:not([hidden])) { height: min(100%, 50vw); }
+  .pilot .transport { align-self: end; }
+  .subtitles { padding-top: 24px; }
+}
+@media (max-height: 500px) {
+  .pilot h2 { height:0; margin:0; overflow:hidden; }
+  .subtitles { min-height: 0; padding: 3px; font-size: 15px; }
+  .pilot #content { padding-block: 4px; }
+}
+/* The tail is anchored to scene coordinates; the frame stays inside the map. */
+#world { position: relative; }
+.speech {
+  position: absolute; z-index: 2; width: max-content; max-width: min(92%, 44ch);
+  padding: .55em .85em; color: #fff9dd; text-align: left;
+  border: 2px solid #fff3cc; border-radius: 6px;
+  background: linear-gradient(#353777, #171638 85%);
+  box-shadow: 0 0 0 2px #110f26, inset 0 0 0 2px #8b8dcc, 0 5px 0 #100d2399;
+  font: bold clamp(13px,1.7vw,19px)/1.24 'Courier New',monospace;
+  text-shadow: 1px 2px #100f27;
+}
+.untyped { opacity: 0; }
+.speech::after, .speech::before {
+  content:''; position:absolute; left:var(--tip); top:100%; transform:translateX(-50%);
+  border: 11px solid transparent; border-top: 14px solid #fff3cc;
+}
+.speech::after { margin-top:-3px; border-top-color:#19183e; }
+.speech.below::before, .speech.below::after {
+  top:auto; bottom:100%; border-top:0; border-bottom:14px solid #fff3cc;
+}
+.speech.below::after { margin-bottom:-3px; border-bottom-color:#353777; }
+.speech.offscreen::before,.speech.offscreen::after {
+  left:auto; right:100%; top:50%; transform:translateY(-50%);
+  border:10px solid transparent; border-right:16px solid #fff3cc;
+}
+.speech.offscreen::after { margin:0 -4px 0 0; border-right-color:#252558; }
+#world .speech { cursor:pointer; padding-right:1.7em; }
+#world .speech h3 { color:#ffd373; margin:0 0 .2em; font:inherit; }
+#world .ready h3::after { content:'▼'; position:absolute; right:.55em; bottom:.4em; animation:blink .9s steps(2,end) infinite; }
+@keyframes blink { 50% { opacity:.25; } }
+@media (prefers-reduced-motion:reduce) { #world .ready h3::after { animation:none; } }
+#answers:not([hidden]) { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; padding:14px 0 5px; }
+#answers small { width:100%; text-align:center; }
+#play:has(#answers:not([hidden])) :is(#hint,#tools) { display:none; }
+@media (max-height:500px) {
+  .screen .speech { font-size:12px; padding:4px 8px; max-width: min(94%,65ch); }
+  .pilot:has(.speech) #content { padding-top: 42px; }
+}

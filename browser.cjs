@@ -83,10 +83,52 @@ const { chromium } = require("playwright"),
     await page.check("#adult");
     await click("Enter school");
     await page.waitForSelector("#play:visible");
-    const notice = page.getByRole("dialog", { name: /Sunbeam Middle School/i });
+    const intro = page.getByRole("dialog", { name: "Commonwealth" });
+    await intro.waitFor();
+    await click("Pause");
+    await intro.locator(".speech:visible").waitFor();
+    await shot("pilot-office");
+    const panels = [];
+    await page.keyboard.press("Escape");
+    assert.ok(await intro.isVisible());
+    await click("Mute");
+    await click("Sound");
+    for (let i = 0; i < 65 && !await intro.getByText("One week later....", { exact: true }).count(); i++) {
+      if (await intro.getByText(/TECH-nically/).count()) await shot("pilot-quad");
+      const panel = intro.locator("img:visible");
+      if (await panel.count()) {
+        await panel.evaluate(img => img.decode());
+        assert.equal(await intro.locator(".speech:visible").count(), 0);
+        if (panels.length === 17) {
+          assert.equal(await intro.locator(".subtitles").innerText(), ".......");
+          await shot("pilot-silence");
+        }
+        if (panels.length === 19) await shot("pilot-ashley");
+        panels.push(await panel.getAttribute("alt"));
+        if (panels.length === 1) {
+          assert.match(panels[0], /Johnson/);
+          await shot("pilot-johnson");
+        }
+      }
+      if (await intro.getByText(/Miss Ashley/).count()) {
+        assert.equal(panels.length, 1);
+        assert.ok(await intro.locator("canvas").isVisible());
+        await page.setViewportSize({width:390, height:844});
+        await shot("pilot-walk");
+      }
+      await click("Next");
+    }
+    assert.equal(panels.length, 20);
+    assert.match(panels.at(-1), /Ashley/);
+    await shot("pilot-week");
+    await intro.getByText("One week later....", { exact: true }).waitFor();
+    await click("Play");
+    await page.setViewportSize({width:1200, height:850});
+    const notice = page.getByRole("dialog", { name: /Eville Middle School/i });
     await notice.waitFor();
     assert.match(await notice.innerText(), /-\$200\.00/);
     assert.match(await notice.innerText(), /30 days/);
+    assert.match(await notice.innerText(), /find a way to pay/);
     assert.equal(await notice.getByRole("button").count(), 1);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(1700);
@@ -121,10 +163,22 @@ const { chromium } = require("playwright"),
     await page.keyboard.press("Escape");
     await shot("hall");
     await click("Talk");
-    await page.waitForSelector("dialog[open]");
+    await page.locator("#play .speech:visible").waitFor();
+    assert.equal(await page.locator("dialog[open]").count(), 0);
+    await page.waitForSelector("#answers button:not([disabled])");
+    await shot("pico-dialogue");
     await click("Help Pico");
     await page.getByText("Saved in your private notebook.").waitFor();
-    await page.locator("#close").click();
+    await click("Goodbye");
+    await click("Notebook");
+    await shot("story");
+    await click("Watch again");
+    await intro.waitFor();
+    await page.waitForTimeout(1800);
+    await click("Skip intro");
+    await page.getByRole("heading", {name:"Story"}).waitFor();
+    assert.match(await page.innerText("#account"), /-\$200\.00/);
+    await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(300);
@@ -165,7 +219,9 @@ const { chromium } = require("playwright"),
     const kit = (await state()).students.find(q => q.name === "Kit");
     await tap(kit.x * 24 + 12, kit.y * 24 + 10);
     await page.getByRole("heading", {name:"Kit • NPC"}).waitFor({timeout:5000});
-    await page.locator("#close").click();
+    await page.locator("#play .speech").tap();
+    await shot("kit-dialogue");
+    await page.keyboard.press("Escape");
     await tap(60, 42);
     await arrive(1,8,8);
     await tap(204, 35);
@@ -261,7 +317,8 @@ const { chromium } = require("playwright"),
       await guest.fill("#name", "Maple");
       await guest.check("#adult");
       await guest.getByRole("button", { name: "Enter school" }).click();
-      const receipt = guest.getByRole("dialog", { name: /Sunbeam Middle School/i });
+      await guest.getByRole("button", { name: "Skip intro" }).click();
+      const receipt = guest.getByRole("dialog", { name: /Eville Middle School/i });
       await receipt.waitFor();
       await isolated.clearCookies();
       await receipt.getByRole("button", { name: "OK" }).click();
