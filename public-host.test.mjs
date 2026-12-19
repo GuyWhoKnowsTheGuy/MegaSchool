@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {mkdtempSync} from "node:fs";import {tmpdir} from "node:os";const db=()=>mkdtempSync(tmpdir()+"/school-")+"/test.sqlite";const enroll={op:"enroll",adult:true,name:"Fern",look:1,invite:"test-only"};
+import test from "node:test";import assert from "node:assert/strict";import {mkdtempSync} from "node:fs";import {tmpdir} from "node:os";const db=()=>mkdtempSync(tmpdir()+"/school-")+"/test.sqlite";const enroll={op:"enroll",adult:true,eligibilityVersion:1,name:"Fern",look:1,invite:"test-only"};
 
 test('Railway HTTPS invite and secure session', async()=>{
  const {spawn}=await import('node:child_process'); const {once}=await import('node:events');

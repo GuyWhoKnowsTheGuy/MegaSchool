@@ -15,6 +15,10 @@
         <strong>MEGA <b>SCHOOL</b></strong
         ><span id="clock">★ SUNBEAM MIDDLE</span>
       </header>
+      <p id="loading">
+        Opening school… If this message stays here, restart the game server and
+        refresh this page.
+      </p>
       <form id="start" hidden>
         <h1>New student</h1>
         <button id="look" type="button">
@@ -22,19 +26,59 @@
           ↻
         </button>
         <p>Grade 6 · Fictional school</p>
-        <input id="name" placeholder="Nickname" required maxlength="12" /><input
-          type="password"
-          id="invite"
-          placeholder="Invite from server"
-          required
-        /><label
-          ><input id="adult" type="checkbox" required /> I’m an invited adult
-          tester (18+)</label
-        ><button class="gold">Enter school</button>
+        <input id="name" placeholder="Username" required maxlength="12" />
+        <div class="with-help">
+          <input
+            type="password"
+            id="invite"
+            placeholder="Invitation code"
+            aria-label="Invitation code"
+            required
+          />
+          <button
+            type="button"
+            id="invite-help"
+            class="office-help gold"
+            aria-label="Invitation code help"
+            aria-haspopup="dialog"
+          >
+            <svg
+              viewBox="0 0 5 7"
+              width="15"
+              height="21"
+              aria-hidden="true"
+              fill="currentColor"
+            >
+              <path
+                d="M1 0h3v1H1zM0 1h1v2H0zM4 1h1v2H4zM2 3h2v1H2zM2 4h1v1H2zM2 6h1v1H2z"
+              />
+            </svg>
+          </button>
+        </div>
+        <div class="with-help" id="eligibility-row">
+          <label
+            ><input
+              id="adult"
+              type="checkbox"
+              required
+              aria-describedby="adult-warning"
+              autocomplete="off" /><span id="statement"></span
+          ></label>
+        </div>
+        <div id="adult-warning" role="alert"></div>
+        <button class="gold">Enter school</button>
       </form>
       <section id="play" hidden>
         <div class="line">
-          <span id="location"></span><span id="who"></span>
+          <span id="location"></span><span id="who">
+            <button id="username" aria-haspopup="dialog"></button>
+            <button id="grade" aria-haspopup="dialog"></button>
+            <button id="status" aria-haspopup="dialog"></button>
+          </span>
+        </div>
+        <div id="account" hidden>
+          <span>Balance <span id="balance"></span></span>
+          <span id="deadline"></span>
         </div>
         <canvas id="map" width="408" height="240"></canvas>
         <div class="line" id="hint"></div>
@@ -51,7 +95,7 @@
         >
       </footer>
     </main>
-    <dialog>
+    <dialog aria-labelledby="dialogTitle">
       <button id="close" aria-label="Close">×</button>
       <div id="content"></div>
     </dialog>

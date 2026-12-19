@@ -1,16 +1,71 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "./server.mjs";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 const db = () => mkdtempSync(tmpdir() + "/school-") + "/test.sqlite";
 const enroll = {
   op: "enroll",
   adult: true,
+  eligibilityVersion: 1,
   name: "Fern",
   look: 1,
   invite: "test-only",
 };
+test("rename only your own student, keeping the same identity after restart", () => {
+  const path = db(), g = open(path, "test-only", 0);
+  const { key, state } = g.act("", enroll, 0);
+  const other = g.act("", { ...enroll, name: "Sky" }, 0);
+  const rename = (name) => g.act(key, { op: "rename", name, id: other.state.me.id }, 1);
+  assert.equal(rename("Birch").state.me.name, "Birch");
+  assert.throws(() => rename("sKy"), /taken/);
+  assert.throws(() => rename("1bad"), /letters/);
+  assert.throws(() => g.act("", { op: "rename", name: "Oak" }, 2));
+  g.close();
+  const next = open(path, "test-only", 3);
+  const me = next.act(key, {}, 3).state.me;
+  assert.equal(me.name, "Birch");
+  assert.equal(me.id, state.me.id);
+  assert.equal(next.act(other.key, {}, 3).state.me.name, "Sky");
+  next.close();
+});
+test("only valid enrollment saves a private, server-timed eligibility record", () => {
+  const path = db(),
+    g = open(path, "test-only", 0);
+  for (const bad of [
+    { adult: false },
+    { adult: "true" },
+    { eligibilityVersion: undefined },
+    { eligibilityVersion: 0 },
+    { invite: "wrong" },
+  ]) {
+    assert.throws(() => g.act("", { ...enroll, ...bad }, 0));
+  }
+  const { key, state } = g.act(
+    "",
+    { ...enroll, acceptedAt: "fake", playerId: 999 },
+    1234,
+  );
+  assert.ok(!JSON.stringify(state).includes("acceptedAt"));
+  const other = g.act("", { ...enroll, name: "Cloud" }, 2345);
+  assert.ok(!JSON.stringify(other.state).includes("acceptedAt"));
+  g.act(key, { op: "mode", mode: "AI" }, 3000);
+  g.close();
+  const saved = new DatabaseSync(path, { readOnly: true });
+  const world = JSON.parse(
+    saved.prepare("SELECT body FROM world WHERE id=1").get().body,
+  );
+  saved.close();
+  assert.equal(world.players.length, 2);
+  assert.deepEqual(world.players[0].attestation, {
+    playerId: state.me.id,
+    version: 1,
+    acceptedAt: "1970-01-01T00:00:01.234Z",
+    wording:
+      "I confirm that I am at least 18 years old and have been invited to participate in this playtest.",
+  });
+});
 test("adult invite, persistent sixth grader and server movement", () => {
   const path = db(),
     g = open(path, "test-only", 0);
@@ -161,7 +216,7 @@ test("HTTP host and origin gate, isolated private profiles, resume after process
         SCHOOL_INVITE: enroll.invite,
       },
     });
-    await Promise.race([
+    return Promise.race([
       once(proc.stdout, "data"),
       once(proc, "exit").then(() => {
         throw Error("Port 4288 required");
@@ -180,8 +235,9 @@ test("HTTP host and origin gate, isolated private profiles, resume after process
       body: JSON.stringify(a),
     });
   }
-  await launch();
+  const [message] = await launch();
   try {
+    assert.equal(message.toString().split(" ")[0], origin);
     assert.equal((await post({})).status, 403);
     assert.equal((await post(enroll, "", "https://example.org")).status, 403);
     assert.equal((await fetch(origin + "/data/world.sqlite")).status, 403);
@@ -206,4 +262,31 @@ test("HTTP host and origin gate, isolated private profiles, resume after process
   } finally {
     if (proc.exitCode === null) await stop();
   }
+});
+test("registration debits once; only acknowledgment clears the private notice", () => {
+  const path = db(),
+    start = 2 * 480000 + 50000;
+  const g = open(path, "test-only", 0);
+  const { key, state } = g.act(
+    "",
+    { ...enroll, balance: 999, dueDay: 1 },
+    start,
+  );
+  const expected = { fee: 200, balance: -200, dueDay: 33, acknowledged: false };
+  assert.deepEqual(state.me.account, expected);
+  const peer = g.act("", { ...enroll, name: "Moss" }, start);
+  assert.equal(peer.state.people[0].account, undefined);
+  g.close();
+  const next = open(path, "test-only", start);
+  assert.deepEqual(
+    next.act(key, {}, start + 480000).state.me.account,
+    expected,
+  );
+  for (let i = 0; i < 2; i++)
+    next.act(key, { op: "ackRegistration", balance: 0 }, start + 480000);
+  assert.deepEqual(next.act(key, {}, start + 31 * 480000).state.me.account, {
+    ...expected,
+    acknowledged: true,
+  });
+  next.close();
 });

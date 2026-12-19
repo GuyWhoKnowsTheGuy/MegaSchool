@@ -15,17 +15,30 @@ node server.mjs
 Open http://localhost:4173 in Chrome. Use the invite printed in your terminal, a fictional nickname and the adult confirmation. Click the portrait to cycle looks. Use the browser install command for a standalone window where supported. Keep this browser profile: the 30-day HttpOnly cookie is the only key. Clearing it loses access; no recovery yet. Ctrl+C stops the process. Restart in the same directory. Existing cookies still work even though the invitation rotates.
 
 1. Talk to Pico (E), help test the chime and look in Notebook. Tap the floor to walk, a classmate to approach and interact, or a door to change rooms. Tap HALL to return. Arrow keys and WASD still work and cancel a tap route. Tap the board for schedules or clubs. Return through the bottom center.
-2. In Art, walk toward Tansy. Start AI → choose Art and Help, type Kindness, allow travel, chat and help, then Save & start AI. Close the tab for 30 seconds with the server running. Reopen and review the reasons and result. Try Solo instead. Go live to take the controls back.
-3. Join Lantern Club in Clubs, add a mosaic tile, open Election, choose preferences in order and submit. Refresh results after a minute. Another invited adult can use a separate browser profile on the same machine to wave, collaborate or vote. Avatars show Live, AI or Away; untagged classmates are scripted NPCs. Players can share tiles. No open text chat.
+   Tap your username to change it, your grade to learn what it means, or Live / Auto to review who controls your character and change instructions.
+2. In Art, walk toward Tansy. Start Auto → choose Art and Help, type Kindness, allow travel, chat and help, then Save & start Auto. Close the tab for 30 seconds with the server running. Reopen and review the reasons and result. Try Solo instead. Go Live to take the controls back.
+3. Join Lantern Club in Clubs, add a mosaic tile, open Election, choose preferences in order and submit. Refresh results after a minute. Another invited adult can use a separate browser profile on the same machine to wave, collaborate or vote. Avatars show Live, Auto or Away; untagged classmates are scripted NPCs. Players can share tiles. No open text chat.
+
+## Development and Railway
+
+Use one active checkout for all changes. The Railway development service deploys from GitHub `GuyWhoKnowsTheGuy/MegaSchool` on `main`, not from a separate deployment folder. Run `node --test` and `node browser.cjs` before publishing. Verify the deployed commit and served assets after a push. Keep local and hosted worlds separate; never commit a database, an invite or a deployment snapshot.
+
+The hosted playtest uses the Dockerfile, HTTPS, an operator-supplied invite and a persistent volume at `/app/data`. Keep the service restricted to invited adults. The following loopback guidance applies to local play.
 
 ## Private deployment & tests
 
 Use one unprivileged process per world, loopback only, on a trusted machine. Keep the working directory and `data/world.sqlite` on persistent private storage. Stop before copying for backup. Optional environment: `PORT`, `SCHOOL_DB` (path), `SCHOOL_INVITE` (override the generated test invite). Treat console output as private. Do not reverse proxy to the public internet. To test a connected Android development device privately, use `adb reverse tcp:4173 tcp:4173` and open localhost:4173 on that device. Remove forwarding after testing. Installation caches shell assets, never game responses. Play requires connectivity to the server; offline **representatives** do not need a connected browser.
 
 - `node --test` runs domain, persistence and HTTP cases; leave port 4288 free.
-- Optional browser check: install Google Chrome, `npm install --no-save --package-lock=false playwright@1.66.0`, then `node browser.cjs` (port 4287). Uses an isolated in-memory world, checks manifest and service worker, exercises keyboard, touch emulation, a club, ballot, closed-tab AI and return, and saves screenshots under `data/screens/`.
+- Optional browser check: install Google Chrome, `npm install --no-save --package-lock=false playwright@1.66.0`, then `node browser.cjs` (port 4287). Uses an isolated in-memory world, checks manifest and service worker, exercises keyboard, touch emulation, a club, ballot, closed-tab Auto and return, and saves screenshots under `data/screens/`.
 
 This is not age assurance. The operator must invite adults only. Real cohort gates interaction; the simulated age never grants real access. A shared test invite does not enforce one account per person. Do not use sensitive data. Nicknames, club names, presence and aggregate outcomes are shared. Profiles, NPC interactions and ledgers are private to the player through the API, not encrypted against the operator. Rankings are stored server-side; small results can reveal choices. No minor access or public launch before age assurance, applicable parental consent, moderation, reporting, privacy and retention controls, secure authentication, abuse prevention, legal review and security testing.
+
+## Registration notice
+
+New students start at −$200.00 in fictional school currency. OK acknowledges receipt, not agreement to pay. The private balance and due day remain on screen. The due day is 30 school days after enrollment; older accounts are not retroactively charged. No real payment or exchange is possible.
+
+Open design question: what happens on day 31 if the balance is unpaid? No penalties, restrictions or automatic payments are implemented.
 
 ## Simulation notes
 

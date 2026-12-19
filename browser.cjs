@@ -35,16 +35,90 @@ const { chromium } = require("playwright"),
     const shot = (name) =>
       page.screenshot({ path: "data/screens/" + name + ".png" });
     await page.goto("http://localhost:4287");
+    await page.waitForSelector("#start:visible");
+    assert.equal(
+      await page.getAttribute("#invite", "placeholder"),
+      "Invitation code",
+    );
+    const help = page.getByRole("button", { name: "Invitation code help" });
+    const office = page.getByRole("dialog", { name: /School Office/i });
+    await shot("login");
+    await help.press("Enter");
+    assert.match(await office.innerText(), /person who invited you/);
+    assert.match(await office.innerText(), /adult test invite:/);
+    await page.keyboard.press("Escape");
+    assert.ok(await help.evaluate((e) => e === document.activeElement));
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.fill("#name", "Clover");
+    await help.tap();
+    await shot("office-help");
+    await office.getByRole("button", { name: "Got it!" }).tap();
+    assert.equal(await page.inputValue("#name"), "Clover");
+    assert.ok(!(await office.isVisible()));
+    const adult = page.getByRole("checkbox", {
+      name: "I confirm that I am at least 18 years old and have been invited to participate in this playtest.",
+      exact: true,
+    });
+    assert.equal(await adult.isChecked(), false);
+    await shot("eligibility");
+    await page.getByRole("button", { name: "Eligibility help" }).tap();
+    assert.match(await office.innerText(), /sixth grader/);
+    assert.match(await office.innerText(), /privately/i);
+    await shot("eligibility-help");
+    await office.getByRole("button", { name: "Got it!" }).tap();
+    await page.fill("#invite", "test-only");
+    await click("Enter school");
+    const warning = page.getByText(
+      "You must confirm your eligibility before entering Mega School.",
+    );
+    await warning.waitFor();
+    assert.ok(await adult.evaluate((e) => document.activeElement === e));
+    await adult.check();
+    assert.ok(!(await warning.isVisible()));
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await page.setViewportSize({ width: 1200, height: 850 });
     await page.fill("#invite", "test-only");
     await page.fill("#name", "Clover");
     await page.check("#adult");
     await click("Enter school");
     await page.waitForSelector("#play:visible");
+    const notice = page.getByRole("dialog", { name: /Sunbeam Middle School/i });
+    await notice.waitFor();
+    assert.match(await notice.innerText(), /-\$200\.00/);
+    assert.match(await notice.innerText(), /30 days/);
+    assert.equal(await notice.getByRole("button").count(), 1);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1700);
+    assert.ok(await notice.isVisible());
+    await shot("registration");
+    await page.reload();
+    await notice.waitFor();
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shot("registration-phone");
+    await notice.getByRole("button", { name: "OK" }).tap();
+    await notice.waitFor({ state: "hidden" });
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await page.reload();
+    await page.waitForSelector("#play:visible");
+    assert.ok(!(await notice.isVisible()));
+    assert.match(await page.innerText("#account"), /-\$200\.00.*Day 31/s);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await page.waitForTimeout(250);
     const manifest = await cdp.send("Page.getAppManifest");
     assert.deepEqual(manifest.errors, []);
     assert.ok(manifest.data.includes("Mega School"));
+    const header = (name) => page.locator("#who").getByRole("button", { name, exact: true });
+    await header("Clover").click();
+    await click("Change Username");
+    await page.getByLabel("New username").fill("Clover2");
+    await click("Save Username");
+    await header("Clover2").waitFor();
+    await header("6th").press("Enter");
+    assert.match(await page.innerText("#content"), /sixth grade/i);
+    await page.keyboard.press("Escape");
     await shot("hall");
     await click("Talk");
     await page.waitForSelector("dialog[open]");
@@ -58,7 +132,12 @@ const { chromium } = require("playwright"),
     await page.waitForSelector("#play:visible");
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await page.setViewportSize({ width: 390, height: 844 });
+    await header("Clover2").waitFor();
     await shot("phone");
+    await header("Live").tap();
+    await page.getByText("Configure Auto").waitFor();
+    await shot("live");
+    await page.locator("#close").tap();
     const tap = async (x, y) => {
       const [left, top] = await page.locator("#map").evaluate((m, [x,y]) => {
         const box = m.getBoundingClientRect();
@@ -140,13 +219,17 @@ const { chromium } = require("playwright"),
     await page.waitForTimeout(180);
     await page.keyboard.press("ArrowUp");
     await page.waitForTimeout(180);
-    await click("Start AI");
+    await header("Live").click();
+    await click("Configure Auto");
     await page.check("#walk");
     await page.fill("#values", "Kindness");
     await page.check("#help");
     await page.check("#chat");
-    await click("Save & start AI");
-    await page.waitForSelector("text=Go live");
+    await click("Save & start Auto");
+    await header("Auto").click();
+    await click("Edit Instructions");
+    assert.ok(await page.isChecked("#walk"));
+    await page.locator("#close").click();
     const context = page.context();
     await page.close();
     await new Promise((r) => setTimeout(r, 32000));
@@ -156,7 +239,8 @@ const { chromium } = require("playwright"),
     await away.screenshot({ path: "data/screens/report.png" });
     assert.match(await away.innerText("#content"), /mixed mural paint/);
     await away.locator("#close").click();
-    await away.getByText("Go live", { exact: true }).click();
+    await away.locator("#who").getByText("Auto", { exact: true }).click();
+    await away.locator("dialog").getByText("Go Live", { exact: true }).click();
     await away.waitForSelector('dialog[open] h2:text("Notebook")');
     await away.locator("#close").click();
     await away.getByText("Clubs", { exact: true }).click();
@@ -168,6 +252,31 @@ const { chromium } = require("playwright"),
     await away.getByText("Refresh results", { exact: true }).click();
     const winner = away.getByRole("heading", { name: /^Elected:/ });
     assert.equal(await winner.innerText(), "Elected: Brook 1");
+    const isolated = await b.newContext();
+    try {
+      const guest = await isolated.newPage();
+      guest.setDefaultTimeout(3000);
+      await guest.goto("http://localhost:4287");
+      await guest.fill("#invite", "test-only");
+      await guest.fill("#name", "Maple");
+      await guest.check("#adult");
+      await guest.getByRole("button", { name: "Enter school" }).click();
+      const receipt = guest.getByRole("dialog", { name: /Sunbeam Middle School/i });
+      await receipt.waitFor();
+      await isolated.clearCookies();
+      await receipt.getByRole("button", { name: "OK" }).click();
+      await guest.waitForSelector("#start:visible");
+      assert.equal(await receipt.isVisible(), false);
+      await guest.fill("#name", "Fern");
+      await guest.getByRole("button", { name: "Invitation code help" }).click();
+      const info = guest.getByRole("dialog", { name: /School Office/i });
+      await info.waitFor();
+      assert.ok(await info.locator("#close").isVisible());
+      await guest.keyboard.press("Escape");
+      await info.waitFor({ state: "hidden" });
+    } finally {
+      await isolated.close();
+    }
     console.log("passed");
   } finally {
     srv.kill();

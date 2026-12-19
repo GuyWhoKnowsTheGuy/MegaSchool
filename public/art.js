@@ -164,6 +164,9 @@ function hall(room, rooms) {
   }
 }
 const pos = new Map();
+// Keep the saved mode and wire protocol compatible with existing worlds.
+export const modeLabel = (mode) => mode === "AI" ? "Auto" : mode;
+
 export function paint(canvas, s, now, target) {
   c = canvas.getContext("2d");
   const p = s.me;
@@ -217,8 +220,8 @@ export function paint(canvas, s, now, target) {
     );
     let text =
         q === p
-          ? "YOU · " + q.mode.toUpperCase()
-          : q.name + (q.mode === "NPC" ? "" : ` · ${q.mode}`),
+          ? "YOU · " + modeLabel(q.mode).toUpperCase()
+          : q.name + (q.mode === "NPC" ? "" : ` · ${modeLabel(q.mode)}`),
       width = text.length * 5 + 6,
       ax = Math.min(406 - width / 2, Math.max(width / 2 + 2, x));
     if (q === p && y < 220) y += 40;

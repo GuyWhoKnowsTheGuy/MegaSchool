@@ -1,5 +1,6 @@
 // AGPL-3.0-only
-import { paint, portrait } from "./art.js";
+import { eligibility, eligibilityWarning } from "./eligibility.js";
+import { paint, portrait, modeLabel } from "./art.js";
 const $ = (id) => document.getElementById(id),
   dialog = document.querySelector("dialog"),
   content = $("content");
@@ -23,10 +24,46 @@ function btn(text, fn, parent) {
 function show(title) {
   stop();
   content.replaceChildren();
-  el("h2", title);
+  el("h2", title).id = "dialogTitle";
+  dialog.scrollTop = 0;
   if (!dialog.open) dialog.showModal();
 }
 $("close").onclick = () => dialog.close();
+function schoolOffice(question, ...paragraphs) {
+  show("★ SCHOOL OFFICE");
+  el("h3", question);
+  for (const paragraph of paragraphs) el("p", paragraph);
+  btn("Got it!", () => dialog.close()).className = "gold";
+}
+$("invite-help").onclick = () =>
+  schoolOffice(
+    "Where do I get my invitation code?",
+    "Mega School is open to invited adult playtesters only. Ask the person who invited you for your code.",
+    "Running the game yourself? In the PowerShell or terminal window where you started the game, copy the code after “adult test invite:”.",
+  );
+const adult = $("adult");
+$("statement").textContent = eligibility.wording;
+const adultHelp = $("invite-help").cloneNode(true);
+adultHelp.id = "adult-help";
+adultHelp.setAttribute("aria-label", "Eligibility help");
+$("eligibility-row").append(adultHelp);
+adultHelp.onclick = () =>
+  schoolOffice(
+    "Why do I need to confirm my age?",
+    "Your character is a sixth grader, but you must be at least 18 in real life and invited to this playtest. Only check the box if both are true.",
+    "When you join, we privately save the statement, its version, the date and time, and your player ID. Other players can’t see this record.",
+  );
+adult.oninvalid = (event) => {
+  event.preventDefault();
+  if (!$("name").validity.valid || !$("invite").validity.valid) return;
+  adult.setAttribute("aria-invalid", "true");
+  $("adult-warning").textContent = eligibilityWarning;
+  adult.focus();
+};
+adult.onchange = () => {
+  adult.removeAttribute("aria-invalid");
+  $("adult-warning").textContent = "";
+};
 function error(msg) {
   if (dialog.open) el("p", msg);
   else $("error").textContent = msg;
@@ -44,14 +81,17 @@ function send(op, args = {}, done) {
       if (!res.ok) {
         const message = await res.text();
         if (message === "Invite needed") {
+          $("loading").hidden = true;
           $("start").hidden = false;
           $("play").hidden = true;
+          closeDialog();
           stop();
           s = null;
           return;
         }
         throw Error(message);
       }
+      $("loading").hidden = true;
       const initial = !s;
       s = await res.json();
       $("start").hidden = true;
@@ -65,13 +105,109 @@ function send(op, args = {}, done) {
     .finally(() => (busy--));
   return queue;
 }
+const dollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+function closeDialog() {
+  dialog.close();
+  dialog.classList.remove("receipt");
+  dialog.oncancel = null;
+  $("close").hidden = false;
+}
+function accountView(account) {
+  $("account").hidden = !account;
+  if (!account) return;
+  const { fee, balance, dueDay, acknowledged } = account;
+  const left = dueDay - s.day;
+  const due =
+    left > 0
+      ? `Due in ${left} ${left === 1 ? "day" : "days"} · Day ${dueDay}`
+      : `Due: Day ${dueDay}`;
+  const amount = dollars.format(balance);
+  $("balance").textContent = amount;
+  $("balance").classList.toggle("negative", balance < 0);
+  $("deadline").textContent = due;
+  if (acknowledged) {
+    if (dialog.classList.contains("receipt")) closeDialog();
+    return;
+  }
+  if (!dialog.classList.contains("receipt")) {
+    dialog.classList.add("receipt");
+    $("close").hidden = true;
+    dialog.oncancel = (event) => event.preventDefault();
+    show("★ Sunbeam Middle School");
+    el("h3", "Welcome to sixth grade!");
+    el("p", "Your registration is complete.");
+    const bill = el("div", "");
+    bill.className = "bill";
+    el("span", "Registration fee", bill);
+    el("span", dollars.format(fee), bill);
+    el("span", "Available balance", bill);
+    el("span", amount, bill).className = "negative";
+    el("p", "").id = "notice-due";
+    el("small", "In-game currency only");
+    const ok = btn("OK", () => send("ackRegistration"));
+    ok.className = "gold";
+    ok.focus();
+  }
+  $("notice-due").textContent = due;
+}
 function welcome() {
+  if (s.me.account && !s.me.account.acknowledged) return;
   if (s.me.mode === "AI") journal();
 }
+const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
+function gradeLabel(n) {
+  return n + ({ one: "st", two: "nd", few: "rd" }[ordinal.select(n)] || "th");
+}
+function activityText(entry) {
+  return entry.type === "Control" && entry.text === "Switched to AI"
+    ? "Switched to Auto" : entry.text;
+}
+$("username").onclick = () => {
+  show("Username");
+  el("p", `${s.me.name} is the name other students see.`);
+  btn("Change Username", () => {
+    show("Change Username");
+    const input = el("input", "", el("label", "New username"));
+    input.value = s.me.name;
+    input.maxLength = 12;
+    el("p", "Use 2–12 letters or digits. Start with a letter.");
+    const save = btn("Save Username", () => {
+      save.disabled = true;
+      send("rename", { name: input.value.trim() }, () => {
+        if (input.isConnected) dialog.close();
+      }).finally(() => { save.disabled = false; });
+    });
+    input.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) save.click();
+    };
+    input.select();
+  });
+};
+$("grade").onclick = () => {
+  show(gradeLabel(s.me.grade) + " Grade");
+  el("p", "You're in sixth grade. Everyone stays in sixth grade during this playtest.");
+};
+function goLive() {
+  send("mode", { mode: "Live" }, journal);
+}
+$("status").onclick = () => {
+  show(modeLabel(s.me.mode));
+  if (s.me.mode === "Live") {
+    el("p", "You control your character. Switch to Auto to let your character act for you.");
+    btn("Configure Auto", profile);
+  } else {
+    el("p", "Your character follows your instructions, even when you close the game.");
+    btn("Edit Instructions", profile);
+    btn("Go Live", goLive);
+  }
+};
 const mode = btn(
-  "Start AI",
+  "Start Auto",
   () => {
-    if (s.me.mode === "AI") send("mode", { mode: "Live" }, journal);
+    if (s.me.mode === "AI") goLive();
     else profile();
   },
   $("tools"),
@@ -111,7 +247,7 @@ function profile() {
   }
   el(
     "p",
-    "Solo blocks conversations and help. Votes and joining clubs always require you. AI acts every 10 seconds while away.",
+    "Solo blocks conversations and help. Votes and joining clubs always require you. Auto acts every 10 seconds while away.",
   );
   function save(start) {
     const soul = Object.fromEntries(
@@ -127,7 +263,7 @@ function profile() {
     );
   }
   btn("Save", () => save(false));
-  btn("Save & start AI", () => save(true)).className = "gold";
+  btn("Save & start Auto", () => save(true)).className = "gold";
 }
 portrait($("face"), 0);
 $("look").onclick = () => portrait($("face"), (look = (look + 1) % 4));
@@ -136,7 +272,8 @@ $("start").onsubmit = (e) => {
   send(
     "enroll",
     {
-      adult: $("adult").checked,
+      adult: adult.checked,
+      eligibilityVersion: eligibility.version,
       invite: $("invite").value,
       name: $("name").value,
       look,
@@ -152,14 +289,17 @@ function nearby() {
 }
 function render() {
   const p = s.me;
-  mode.textContent = p.mode === "AI" ? "Go live" : "Start AI";
+  accountView(p.account);
+  mode.textContent = p.mode === "AI" ? "Go Live" : "Start Auto";
   $("talk").disabled = p.mode === "AI";
   $("clock").textContent = `Day ${s.day} · ${s.time} · ${s.period}`;
-  $("who").textContent = `${p.name} · G6 · ${p.mode}`;
+  $("username").textContent = p.name;
+  $("grade").textContent = gradeLabel(p.grade);
+  $("status").textContent = modeLabel(p.mode);
   $("location").textContent = "◆ " + s.rooms[p.room];
   $("hint").textContent =
     p.mode === "AI"
-      ? "AI · " + (p.log[0]?.text || "Watching")
+      ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
       : nearby().length
         ? "Tap to walk · Talk to " +
           nearby()
@@ -209,7 +349,7 @@ function talk(person) {
 $("talk").onclick = () => talk();
 function journal() {
   show(s.me.mode === "AI" ? "While away" : "Notebook");
-  el("small", `${s.me.soul.goal} · ${s.me.progress} AI goal actions`);
+  el("small", `${s.me.soul.goal} · ${s.me.progress} Auto goal actions`);
   btn("Refine instructions", profile);
   if (s.me.pending) {
     el("p", "Decision: join Lantern Club? Visit Clubs to approve.");
@@ -224,19 +364,19 @@ function journal() {
   );
   el("h3", "Activity");
   for (const e of s.me.log.slice(0, 10))
-    el("article", `Day ${e.day} ${e.time} · ${e.actor} — ${e.text} (${e.why})`);
+    el("article", `Day ${e.day} ${e.time} · ${modeLabel(e.actor)} — ${activityText(e)} (${e.why})`);
   el("h3", "Private contributions");
   for (const e of s.me.ledger)
     el(
       "article",
-      `Day ${e.day} · ${e.actor} · Verified in game: ${e.verified} with ${e.with}. Feedback: “${e.feedback}”`,
+      `Day ${e.day} · ${modeLabel(e.actor)} · Verified in game: ${e.verified} with ${e.with}. Feedback: “${e.feedback}”`,
     );
   if (s.me.log.length > 10) {
     el("h3", "Earlier activity");
     for (const e of s.me.log.slice(10))
       el(
         "article",
-        `Day ${e.day} ${e.time} · ${e.actor} — ${e.text} (${e.why})`,
+        `Day ${e.day} ${e.time} · ${modeLabel(e.actor)} — ${activityText(e)} (${e.why})`,
       );
   }
 }
@@ -324,7 +464,7 @@ setInterval(() => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 function clubs() {
   show("Clubs");
-  if (s.me.mode === "AI") el("p", "Go live first to make decisions.");
+  if (s.me.mode === "AI") el("p", "Go Live first to make decisions.");
   s.clubs.forEach((c, club) => {
     const row = el("article", "");
     el("h3", `${c.name} · ${c.count} members`, row);

@@ -1,4 +1,5 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
+import { eligibility, eligibilityWarning } from "./public/eligibility.js";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
@@ -273,25 +274,42 @@ function autonomous(p, t, planner) {
   if ({ help: "Help", talk: "Connect", visit: "Explore" }[option.op] === s.goal)
     p.progress++;
 }
+function checkName(players, name, self) {
+  check(
+    typeof name === "string" && /^[A-Za-z][A-Za-z0-9]{1,11}$/.test(name),
+    "Use 2–12 letters or digits, starting with a letter",
+  );
+  check(
+    !players.some((p) => p !== self && p.name.toLowerCase() === name.toLowerCase()),
+    "Name already taken",
+  );
+}
 function command(w, key, a, now) {
   if (a.op === "enroll") {
+    check(a.adult === true, eligibilityWarning);
     check(
-      a.adult === true && a.invite === w.invite,
-      "Adult tester and current invite required",
+      a.eligibilityVersion === eligibility.version,
+      "Refresh the page to review the current eligibility statement.",
     );
-    check(
-      typeof a.name === "string" &&
-        /^[A-Za-z][A-Za-z0-9]{1,11}$/.test(a.name) &&
-        [0, 1, 2, 3].includes(a.look),
-      "Use 2–12 letters or digits, starting with a letter",
-    );
-    check(
-      !w.players.some((p) => p.name.toLowerCase() === a.name.toLowerCase()),
-      "Name already taken",
-    );
+    check(a.invite === w.invite, "Check your invitation code and try again.");
+    checkName(w.players, a.name);
+    check([0, 1, 2, 3].includes(a.look));
     key = random();
+    const id = w.players.length + 1;
+    const fee = 200; // Fictional school dollars, charged only at enrollment.
     w.players.push({
-      id: w.players.length + 1,
+      id,
+      account: {
+        fee,
+        balance: -fee,
+        dueDay: clock(w.tick).day + 30,
+        acknowledged: false,
+      },
+      attestation: {
+        ...eligibility,
+        playerId: id,
+        acceptedAt: new Date(now).toISOString(),
+      },
       auth: hash(key),
       name: a.name,
       look: a.look,
@@ -314,7 +332,13 @@ function command(w, key, a, now) {
   const p = w.players.find((q) => q.auth === hash(key));
   check(p, "Invite needed");
   const t = w.tick;
-  if (a.op === "move") {
+  if (a.op === "rename") {
+    checkName(w.players, a.name, p);
+    p.name = a.name;
+  } else if (a.op === "ackRegistration") {
+    check(p.account);
+    p.account.acknowledged = true;
+  } else if (a.op === "move") {
     check(p.mode === "Live");
     if (now - (p.last ?? -500) >= 65) {
       move(p, a.dx, a.dy);
@@ -354,7 +378,7 @@ function command(w, key, a, now) {
     organize(w, p, a, check, record);
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   w.online.set(p.id, now);
-  const { auth, ...me } = p;
+  const { auth, attestation, ...me } = p;
   return {
     key,
     state: {
@@ -425,6 +449,7 @@ export function open(path, invite, start = Date.now(), planner = decide) {
 const files = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/eligibility.js": "eligibility.js",
   "/art.js": "art.js",
   "/style.css": "style.css",
   "/sw.js": "sw.js",
@@ -510,6 +535,6 @@ if (import.meta.main) {
       res.end(e instanceof Refusal ? e.message : "Request failed");
     }
   }).listen(port, publicHost ? "0.0.0.0" : "127.0.0.1", () =>
-    console.log(publicHost ? `Ready: https://${publicHost}` : `http://localhost:${port} • adult test invite: ${invite}`),
+    console.log(publicHost ? `Ready: https://${publicHost}` : `http://127.0.0.1:${port} • adult test invite: ${invite}`),
   );
 }
