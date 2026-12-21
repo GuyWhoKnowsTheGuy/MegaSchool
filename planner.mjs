@@ -2,7 +2,6 @@
 export const choices = {
   interest: ["Art", "Food", "Civics", "Science", "Music"],
   goal: ["Help", "Connect", "Explore"],
-  personality: ["Curious", "Quiet", "Outgoing"],
   social: ["New faces", "Familiar faces", "Solo"],
   conflict: ["Ask me", "Step away"],
   avoid: ["None", "Hall", "Art", "Food", "Civics", "Science"],
@@ -15,7 +14,7 @@ export const defaults = {
   chat: false,
   help: false,
 };
-export function decide({ soul, options, period }) {
+export function decide({ soul, options, period, tendencies }) {
   const topics = ["Music", "Art", "Food", "Civics", "Science"];
   return options
     .map((o) => {
@@ -47,18 +46,13 @@ export function decide({ soul, options, period }) {
         soul.social,
       );
       prefer(
-        o.op ===
-          { Quiet: "visit", Curious: "help", Outgoing: "talk" }[
-            soul.personality
-          ],
-        1,
-        soul.personality,
-      );
-      prefer(
         /kind|care|support|service/i.test(soul.values) && o.op === "help",
         4,
         "service value",
       );
+      if (tendencies) {
+        score += tendencies[o.op] + tendencies[o.known ? 'known' : 'new'];
+      }
       return { ...o, score, why: reasons.join(", ") || "available activity" };
     })
     .sort((a, b) => b.score - a.score)[0];

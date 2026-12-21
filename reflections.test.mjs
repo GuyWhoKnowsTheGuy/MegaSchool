@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { open } from './server.mjs';
+const enroll = {op:'enroll', name:'Billy', adult:true, eligibilityVersion:1, look:0, invite:'test-only'};
+const day = 86400000;
+test('an early response changes Auto choices without granting permission or overriding a goal', () => {
+  function first(choice, overrides={}) {
+    const g=open(':memory:',enroll.invite,0);
+    const {key}=g.act('',enroll,0);
+    const run=a=>g.act(key,a,0).state.me;
+    const me=run({op:'ackRegistration'});
+    run({op:'answer',id:me.reflection.id,choice});
+    run({op:'soul',soul:{...me.soul,goal:'Explore',help:true,chat:true,...overrides}});
+    run({op:'mode',mode:'AI'});
+    const result=g.act(key,{},10000).state.me.log[0].type;
+    g.close(); return result;
+  }
+  assert.equal(first(0),'ContributionRecorded');
+  assert.equal(first(1),'Conversation');
+  assert.equal(first(1,{chat:false}),'ContributionRecorded');
+  assert.equal(first(1,{goal:'Help'}),'ContributionRecorded');
+  assert.equal(first(0,{social:'Solo'}),'ApprovalRequested');
+});
+test('one private question at a time, real-day reminders, optional extras and a durable final portrait', () => {
+  const path = mkdtempSync(tmpdir()+'/reflections-')+'/school.sqlite';
+  let g = open(path, enroll.invite, 0);
+  const {key} = g.act('',enroll,0);
+  const act = (a={}, now=0) => g.act(key,a,now).state.me.reflection;
+  const first = act({op:'ackRegistration'});
+  assert.ok(first?.due);
+  assert.equal(first.answered,0);
+  assert.equal(first.total,30);
+  assert.equal(first.firstPrompt,true);
+  assert.ok(!('personality' in g.act(key,{},0).state.me.soul));
+  assert.ok(!('personality' in g.act(key,{},0).state.choices));
+  assert.match(first.prompt,/Billy/);
+  const later = {op:'later',id:first.id};
+  assert.equal(act(later).due,false);
+  assert.equal(act({},day-1).due,false);
+  assert.deepEqual(act({},day),{...first,firstPrompt:false});
+  const answer = {op:'answer',id:first.id,choice:0};
+  for (const choice of [-1,4,0.5,'1',null]) assert.throws(()=>act({...answer,choice},day));
+  const next = act(answer,day);
+  assert.equal(next.due,false);
+  assert.throws(()=>act(answer,day));
+  assert.throws(()=>act(later,day));
+  g.close(); g=open(path,enroll.invite,day);
+  assert.deepEqual(act({},day+1),next);
+  assert.ok(act({},day*2).due);
+  const seen=new Set([first.prompt]);
+  let q=next;
+  for(let i=1;i<30;i++) {
+    assert.deepEqual(Object.keys(q).sort(),['answered','due','firstPrompt','id','options','prompt','total']);
+    assert.equal(q.answered,i);
+    assert.equal(q.firstPrompt,false);
+    assert.match(q.prompt,/Billy/);
+    assert.equal(new Set(q.options).size,4);
+    assert.ok(!seen.has(q.prompt)); seen.add(q.prompt);
+    q=act({op:'answer',id:q.id,choice:i%4},day*2);
+  }
+  assert.equal(seen.size,30);
+  assert.ok(q.summary.length>=3);
+  assert.match(q.summary.join(' '),/Billy/);
+  assert.throws(()=>act(answer,day*2));
+  const other=g.act('',{...enroll,name:'Fern'},day*2).state;
+  assert.ok(!('reflection' in other.people[0]));
+  assert.ok(!JSON.stringify(other).includes(q.summary[0]));
+  assert.ok(!('answers' in g.act(key,{},day*2).state.me));
+  g.close(); g=open(path,enroll.invite,day*2);
+  assert.deepEqual(act({},day*3),q);
+  const renamed=act({op:'rename',name:'Will'},day*3);
+  assert.ok(!renamed.summary.join(' ').includes('Billy'));
+  g.close();
+});

@@ -3,7 +3,9 @@ import { eligibility, eligibilityWarning } from "./public/eligibility.js";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
-import { readFileSync, mkdirSync } from "node:fs";
+import { parseIntro } from "./intro.mjs";
+import { reflection, respond, tendencies } from "./reflections.mjs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { choices, defaults, decide } from "./planner.mjs";
 import { society, advance, summary, organize } from "./society.mjs";
 const random = () => randomBytes(24).toString("hex");
@@ -254,7 +256,7 @@ function autonomous(p, t, planner) {
       (a, b) =>
         Number(b.key === p.destination) - Number(a.key === p.destination),
     );
-  const input = { soul: s, options, period: clock(t).period };
+  const input = { soul: s, options, period: clock(t).period, tendencies: tendencies(p.answers) };
   try {
     pick = planner(structuredClone(input));
   } catch {}
@@ -338,6 +340,9 @@ function command(w, key, a, now) {
   } else if (a.op === "ackRegistration") {
     check(p.account);
     p.account.acknowledged = true;
+  } else if (a.op === "answer" || a.op === "later") {
+    check(!p.account || p.account.acknowledged, "Acknowledge registration first.");
+    respond(p, a, now, check);
   } else if (a.op === "move") {
     check(p.mode === "Live");
     if (now - (p.last ?? -500) >= 65) {
@@ -378,7 +383,10 @@ function command(w, key, a, now) {
     organize(w, p, a, check, record);
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   w.online.set(p.id, now);
-  const { auth, attestation, ...me } = p;
+  const { auth, attestation, answers, nextPrompt, ...me } = p;
+  // Older saves can still contain the retired Auto style. Never offer it as an instruction.
+  me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
+  if (!p.account || p.account.acknowledged) me.reflection = reflection(p, now);
   return {
     key,
     state: {
@@ -478,6 +486,9 @@ const files = {
   "/192.png": "192.png",
   "/512.png": "512.png",
 };
+export function readIntro(source = readFileSync(new URL("public/intro.md", import.meta.url), "utf8")) {
+  return parseIntro(source, file => files["/" + file] === file && existsSync(new URL("public/" + file, import.meta.url)));
+}
 const mime = {
   html: "text/html",
   js: "text/javascript",
@@ -514,6 +525,11 @@ if (import.meta.main) {
         (publicHost && req.headers.host === publicHost) ||
         (req.socket.remoteAddress === "127.0.0.1" && ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host)),
       );
+      if (req.method === "GET" && req.url === "/intro.json") {
+        const shots = readIntro();
+        res.setHeader("Content-Type", "application/json");
+        return res.end(JSON.stringify(shots));
+      }
       if (req.method === "GET" && Object.hasOwn(files, req.url)) {
         const file = files[req.url];
         res.setHeader("Content-Type", mime[file.split(".").pop()]);

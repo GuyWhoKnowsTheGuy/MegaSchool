@@ -1,64 +1,6 @@
 // AGPL-3.0-only • Artwork and story: Commonwealth, Jerome Bell
 import { stage } from "./art.js";
 
-const panel = (image, alt, seconds, line = "") => ({image, alt, seconds, line});
-const shot = (scene, speaker, line, seconds = 3.6) => ({scene, speaker, line, seconds});
-const story = [
-  shot("office", "Principal", "You used AI on a graded assignment, Mr. Johnson. That’s a zero.", 5),
-  shot("office", "Principal", "Until Athletics finishes its review, you can’t play."),
-  shot("office", "Johnson", "We have a game Friday. There are college scouts coming. This could cost me a scholarship.", 6),
-  shot("office", "Principal", "You can appeal."),
-  shot("office", "Johnson", "Will the appeal be decided before Friday?"),
-  shot("office", "Principal", "I can’t guarantee that."),
-  shot("gym", "Quarterback", "We’re gonna beat the Tigers for the first time and win the championship!", 4.6),
-  shot("gym", "Bleachers", "Play Johnson!  Play Johnson!", 2.5),
-  shot("gym", "Quarterback", "Look, we don’t have our guy, but…"),
-  shot("gym", "Quarterback", "No. He plays.", 2.4),
-  shot("gym", "Principal", "This rally is over. Everyone will walk out of this gym now and return to homeroom.", 5),
-  shot("gym", "Bleachers", "No! YOU walk out!", 2),
-  shot("exit", "Students", "You walk out!  You walk out!", 3),
-  shot("lawn", "Quarterback", "We’re about to get suspended, huh?", 2.3),
-  shot("lawn", "Johnson", "They can’t suspend all of us.", 2),
-  shot("lawn", "Student", "Yeah. Wish we could suspend THEM.", 2.3),
-  shot("lawn", "Kid in the cap", "Well, TECH-nically… we can.", 2),
-  shot("lawn", "Johnson", "First things first. No more of this crap about AI.", 3.1),
-  shot("lawn", "Tommy", "Student council can’t actually change that.", 2.6),
-  shot("lawn", "Johnson", "Then who can? I want the principal’s principal.", 2.9),
-  shot("lawn", "Kid in the cap", "School board.", 1.4),
-  shot("lawn", "Johnson", "But who’s the school board’s principal?", 2.6),
-  shot("lawn", "Kid in the cap", "No one.", 1.4),
-  shot("lawn", "Johnson", "So they just do… whatever.", 2),
-  panel("johnson", "Johnson looks up. A small smile crosses his face.", 4),
-  shot("lawn", "Johnson", "Tommy, you handle the school board, then.", 2.6),
-  shot("lawn", "Tommy", "We need a website, a budget, a campaign strategy…", 3.1),
-  shot("lawn", "Allen", "Done. Done. Done.", 1.8),
-  shot("lawn", "Quarterback", "Allen, bro, you don’t need to do everything.", 2.8),
-  shot("lawn", "Allen", "Oh, I’m not doing that. AI’s gonna do it.", 2.7),
-  shot("phones", "Tommy", "Everybody, phones… group chat.", 2.2),
-  shot("walk", "", "", 2.5),
-  shot("walk", "Behind Ashley", "Miss Ashley, a word with you, please.", 3),
-  panel("turn", "Ashley turns toward the voice.", 3),
-  panel("davis", "Ashley recognizes the voice.", 3, "Shit, Mr. Davis. Consequences."),
-  panel("street", "The sidewalk behind her is empty.", 3),
-  panel("office", "Ashley looks over her shoulder.", 3, "Let me guess. Your office, first thing in the morning?"),
-  panel("stranger", "A man with a school ID stands beside her.", 3),
-  panel("talk", "He leans closer.", 3, "Let’s talk… at your place."),
-  panel("no", "Ashley raises her hand.", 3, "No."),
-  panel("answer", "The man stares at her.", 3, "There is no No."),
-  panel("reach", "He reaches for her.", 3),
-  panel("run", "Ashley breaks away.", 3),
-  panel("corner", "She runs around the corner.", 3),
-  panel("ahead", "He’s already across the street.", 3),
-  panel("shock", "Ashley freezes.", 3),
-  panel("help", "Ashley runs to her front door.", 3, "Mom! Help!"),
-  panel("house", "Her mother stands on the porch.", 3, "Get in the house!"),
-  panel("kitchen", "Inside, her mother unpacks groceries.", 3, "There’s a man—something—after me!"),
-  panel("silence", "Her mother rests both hands on Ashley’s shoulders in silence.", 3, "......."),
-  panel("mother", "Her mother holds her shoulders.", 3, "Being a teenager is tough sometimes."),
-  panel("ashley", "Ashley stares at her mother, eyes wide.", 3),
-  { line: "One week later....", seconds: 2.2 },
-];
-
 // A short synthesized pulse; the two silent close-ups deliberately break it.
 function murmur(audio, scene, seconds) {
   // Layer filtered noise below the voices, then let the quad fall quiet.
@@ -76,7 +18,7 @@ function murmur(audio, scene, seconds) {
   source.start(); source.stop(now + seconds);
   return source;
 }
-function cue(audio, scene, index) {
+function cue(audio, scene, index, seconds) {
   if (!audio || !scene) return;
   const note = audio.createOscillator(), volume = audio.createGain();
   const now = audio.currentTime;
@@ -88,7 +30,7 @@ function cue(audio, scene, index) {
   note.connect(volume).connect(audio.destination);
   note.start(); note.stop(now + 1.5);
   const bed = ["gym", "exit", "lawn", "phones"].includes(scene)
-    ? murmur(audio, scene, story[index].seconds) : null;
+    ? murmur(audio, scene, seconds) : null;
   return () => { note.disconnect(); bed?.disconnect(); };
 }
 
@@ -148,27 +90,46 @@ export function pilot(dialog, content, finish) {
   dialog.classList.add("pilot");
   dialog.oncancel = e => e.preventDefault();
   const make = (tag, parent = content) => parent.appendChild(document.createElement(tag));
-  const screen = make("div"), canvas = make("canvas", screen), image = make("img", screen);
+  const shotBox = make("div");
+  shotBox.className = "shot";
+  const screen = make("div", shotBox), canvas = make("canvas", screen);
   screen.className = "screen";
   canvas.width = 320; canvas.height = 160;
-  const text = make("div"), name = make("strong",text), line = make("div",text);
+  const text = make("div", shotBox), name = make("strong",text), line = make("div",text);
   text.className = "subtitles"; text.setAttribute("aria-live", "polite");
   const controls = make("div"); controls.className = "transport";
   function button(label, action) {
-    const b = make("button", controls); b.textContent = label; b.onclick = action; return b;
+    const b = make("button", row); b.textContent = label; b.onclick = action; return b;
   }
-  let index = 0, time = 0, previous = performance.now(), frame, ended = false, audio;
+  let story, index = 0, time = 0, previous = performance.now(), frame, ended = false, audio;
   let paused = false, muted = false, silence;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   try { audio = new AudioContext(); } catch { muted = true; }
-  const pause = button("Pause", () => {
-    paused = !paused;
+  let row = make("div", controls);
+  const back = button("Back", () => step(-1));
+  const pause = button("Pause", () => setPaused(!paused));
+  function setPaused(value) {
+    paused = value;
     if (paused) revealed = bubble?.reveal(99,true);
     pause.textContent = paused ? "Play" : "Pause";
     dialog.classList.toggle("paused", paused);
-    if (paused) audio?.suspend(); else if (!muted) audio?.resume();
-  });
-  button("Next", advance);
+    if (paused) audio?.suspend();
+    else {
+      time = 0;
+      previous = performance.now();
+      if (!muted) {
+        audio?.resume();
+        silence?.();
+        silence = cue(audio, story[index].scene, index, story[index].seconds);
+      }
+    }
+  }
+  function step(delta) {
+    setPaused(true);
+    advance(delta);
+  }
+  const next = button("Next", () => step(1));
+  row = make("div", controls);
   const sound = button("Mute", () => {
     muted = !muted;
     sound.textContent = muted ? "Sound" : "Mute";
@@ -192,29 +153,53 @@ export function pilot(dialog, content, finish) {
     dialog.oncancel = null;
     if (complete) finish();
   }
-  function advance() {
-    if (++index === story.length) return end(true);
-    time = 0; display();
+  // Keep the current shot intact until its replacement can be painted.
+  let request = 0;
+  async function advance(delta = 1) {
+    const ticket = ++request;
+    const target = index + delta;
+    if (target === story.length) return end(true);
+    const {image: src, alt} = story[target];
+    let image;
+    if (src) {
+      next.disabled = true;
+      image = new Image();
+      image.alt = alt;
+      image.src = `/pilot/${src}.webp`;
+      try { await image.decode(); }
+      catch {
+        // An unavailable illustration gets its own description, never stale art.
+        image = document.createElement("div");
+        image.className = "missing-panel";
+        image.textContent = alt;
+      }
+      if (ended || ticket !== request) return;
+    }
+    next.disabled = false;
+    index = target;
+    previous = performance.now();
+    time = 0;
+    display(image);
   }
-  function display() {
-    const {scene, speaker, line: words, image: src, alt} = story[index];
+  function display(image) {
+    back.disabled = index === 0;
+    const {scene, speaker, line: words, image: src} = story[index];
     dialog.classList.toggle("black", !scene && !src);
-    canvas.hidden = !scene; image.hidden = !src;
+    screen.replaceChildren(image || canvas);
+    canvas.hidden = !scene;
     if (scene) stage(canvas, scene, speaker, speaker === "Behind Ashley" ? 3 : 0);
-    if (src) { image.alt = alt; image.src = `/pilot/${src}.webp`; }
     name.textContent = speaker || ""; line.textContent = words;
-    bubble?.box.remove();
     bubble = scene && words ? speech(screen, "", words, audio) : null;
     revealed = bubble?.reveal(paused ? 99 : 0,true);
     position();
     silence?.();
-    if (!paused && !muted) silence = cue(audio, scene, index);
+    if (!paused && !muted) silence = cue(audio, scene, index, story[index].seconds);
   }
   function tick(now) {
     const shot = story[index];
-    if (!paused && !document.hidden) {
+    if (!paused && !next.disabled && !document.hidden) {
       const before = time;
-      time += Math.min(.1, (now - previous) / 1000);
+      time += Math.max(0, Math.min(.1, (now - previous) / 1000));
       if (!revealed) revealed = bubble?.reveal(time, muted);
       if (shot.scene && !still && Math.floor(before*16) !== Math.floor(time*16)) {
         stage(canvas, shot.scene, shot.speaker, time + (shot.speaker === "Behind Ashley" ? 3 : 0));
@@ -224,8 +209,25 @@ export function pilot(dialog, content, finish) {
     previous = now;
     if (!ended) frame = requestAnimationFrame(tick);
   }
-  // Warm the illustrations during the pixel scenes, not on the first close-up.
-  for (const {image} of story) if (image) new Image().src = `/pilot/${image}.webp`;
-  display(); pause.focus(); frame = requestAnimationFrame(tick);
+  async function load() {
+    back.disabled = pause.disabled = next.disabled = true;
+    line.textContent = "Loading intro…";
+    try {
+      const response = await fetch("/intro.json", {signal: AbortSignal.timeout(10000)});
+      if (!response.ok) throw Error("Invalid screenplay");
+      story = await response.json();
+    } catch {
+      if (!ended) line.textContent = "The intro couldn't load. Select Skip intro to continue, then try again from Notebook → Story.";
+      return;
+    }
+    if (ended) return;
+    for (const {image} of story) if (image) new Image().src = `/pilot/${image}.webp`;
+    await advance(0);
+    if (ended) return;
+    pause.disabled = false;
+    pause.focus();
+    frame = requestAnimationFrame(tick);
+  }
+  load();
   return () => end(false);
 }

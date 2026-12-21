@@ -96,52 +96,76 @@ const { chromium } = require("playwright"),
     await page.fill("#invite", "test-only");
     await page.fill("#name", "Clover");
     await page.check("#adult");
+    const script = (await import("./server.mjs")).readIntro();
+    // Hold a real illustration after a cut without pinning the author's wording.
+    const delayedIndex = script.findIndex((shot, i) => i > 1 && shot.image && script[i-1].image &&
+      shot.line !== script[i-1].line && !script.slice(0,i).some(s => s.image === shot.image));
+    let release;
+    const delayed = new Promise(resolve => { release = resolve; });
+    if (delayedIndex >= 0) await page.route(`**/pilot/${script[delayedIndex].image}.webp`, async route => {
+      await delayed;
+      await route.continue();
+    });
     await click("Enter school");
     await page.waitForSelector("#play:visible");
     const intro = page.getByRole("dialog", { name: "Commonwealth" });
     await intro.waitFor();
-    await click("Pause");
-    await intro.locator(".speech:visible").waitFor();
+    await intro.getByRole("button", {name:"Pause", disabled:false}).waitFor();
+    const back = intro.getByRole("button", {name:"Back", exact:true});
+    assert.equal(await back.count(), 1);
+    assert.ok(await back.isDisabled());
+    const ready = intro.getByRole("button", {name:"Next", disabled:false});
+    const caption = intro.locator(".subtitles div");
+    if (script.length > 1) {
+      await click("Next");
+      await ready.waitFor();
+      await intro.getByText("Play", {exact:true}).waitFor();
+      assert.equal(await caption.textContent(), script[1].line);
+      await click("Play");
+      await back.click();
+      await ready.waitFor();
+    } else await click("Pause");
+    await intro.getByText("Play", {exact:true}).waitFor();
+    assert.ok(await back.isDisabled());
     assert.ok(await footer.isHidden());
     await shot("pilot-office");
-    const panels = [];
     await page.keyboard.press("Escape");
     assert.ok(await intro.isVisible());
     await click("Mute");
     await click("Sound");
-    for (let i = 0; i < 65 && !await intro.getByText("One week later....", { exact: true }).count(); i++) {
-      if (await intro.getByText(/TECH-nically/).count()) await shot("pilot-quad");
-      const panel = intro.locator("img:visible");
-      if (await panel.count()) {
-        await panel.evaluate(img => img.decode());
-        assert.equal(await intro.locator(".speech:visible").count(), 0);
-        if (panels.length === 17) {
-          assert.equal(await intro.locator(".subtitles").innerText(), ".......");
-          await shot("pilot-silence");
-        }
-        if (panels.length === 19) await shot("pilot-ashley");
-        panels.push(await panel.getAttribute("alt"));
-        if (panels.length === 1) {
-          assert.match(panels[0], /Johnson/);
-          await shot("pilot-johnson");
-        }
+    const panel = intro.locator("img:visible");
+    for (const [i, expected] of script.entries()) {
+      await ready.waitFor();
+      assert.equal(await caption.textContent(), expected.line);
+      assert.equal(await intro.locator(".subtitles strong").textContent(), expected.speaker || "");
+      assert.equal(await intro.locator(".speech:visible").count(), expected.scene && expected.line ? 1 : 0);
+      assert.equal(await panel.count(), expected.image ? 1 : 0);
+      if (expected.image) {
+        assert.equal(await panel.getAttribute("alt"), expected.alt);
+        assert.equal(await panel.getAttribute("src"), `/pilot/${expected.image}.webp`);
+        assert.ok(await panel.evaluate(img => img.complete && img.naturalWidth > 0));
+        if (["johnson", "silence", "ashley"].includes(expected.image)) await shot("pilot-" + expected.image);
       }
-      if (await intro.getByText(/Miss Ashley/).count()) {
-        assert.equal(panels.length, 1);
+      if (expected.scene === "lawn" && expected.speaker === "Kid in the cap") await shot("pilot-quad");
+      if (expected.scene === "walk" && expected.line) {
         assert.ok(await intro.locator("canvas").isVisible());
         await page.setViewportSize({width:390, height:844});
         await shot("pilot-walk");
       }
+      if (i === script.length - 1) break;
       await click("Next");
+      if (i + 1 === delayedIndex) {
+        await page.waitForTimeout(150);
+        assert.equal(await caption.textContent(), expected.line, "No early caption during delayed image");
+        assert.equal(await panel.getAttribute("src"), `/pilot/${expected.image}.webp`);
+        release();
+      }
     }
-    assert.equal(panels.length, 20);
-    assert.match(panels.at(-1), /Ashley/);
     await shot("pilot-week");
-    await intro.getByText("One week later....", { exact: true }).waitFor();
     await click("Play");
     await page.setViewportSize({width:1200, height:850});
     const notice = page.getByRole("dialog", { name: /Eville Middle School/i });
-    await notice.waitFor();
+    await notice.waitFor({timeout: script.at(-1).seconds * 1000 + 3000});
     assert.match(await notice.innerText(), /-\$200\.00/);
     assert.match(await notice.innerText(), /30 days/);
     assert.match(await notice.innerText(), /find a way to pay/);
@@ -157,6 +181,50 @@ const { chromium } = require("playwright"),
     await shot("registration-phone");
     await notice.getByRole("button", { name: "OK" }).tap();
     await notice.waitFor({ state: "hidden" });
+    assert.equal(await page.locator('dialog[open]').count(),0,'No automatic question after registration');
+    const soul = page.getByRole('button',{name:'Soul',exact:true});
+    await page.locator('#bag').tap();
+    assert.doesNotMatch(await page.innerText('#content'),/Answer another question|Refine instructions/);
+    await page.locator('#close').tap();
+    await soul.tap();
+    assert.match(await page.innerText('#content'),/0 of 30 questions answered/);
+    await shot('soul-phone');
+    const another = page.getByRole('button',{name:/^Answer (another|a) question$/});
+    await another.tap();
+    const question = page.getByRole('dialog', {name:'What would Clover do?'});
+    const firstPrompt = await question.locator('.situation').innerText();
+    assert.match(firstPrompt,/Clover/);
+    await shot('reflection-phone');
+    await question.getByRole('button',{name:'Later'}).tap();
+    await question.waitFor({state:'hidden'});
+    await page.reload();
+    await soul.tap();
+    await another.tap();
+    assert.equal(await question.locator('.situation').innerText(),firstPrompt);
+    await question.locator('.responses button').first().tap();
+    await question.waitFor({state:'hidden'});
+    assert.match(await page.innerText('#content'),/1 of 30 questions answered/);
+    const situations = new Set([firstPrompt]);
+    for (let i=1; i<30; i++) {
+      await another.tap();
+      const prompt = await question.locator('.situation').innerText();
+      assert.ok(!situations.has(prompt));
+      situations.add(prompt);
+      assert.equal(await question.locator('.responses button').count(),4);
+      assert.equal(await page.locator('.reflection-story').count(),0);
+      await question.locator('.responses button').nth(i%4).tap();
+      await question.waitFor({state:'hidden'});
+    }
+    const portrait = page.getByRole('dialog',{name:'Clover’s Soul'});
+    await portrait.getByText('How Clover Shows Up to Others').waitFor();
+    await portrait.waitFor();
+    const narrative = await portrait.locator('.reflection-story').innerText();
+    assert.match(narrative,/You chose:/);
+    await shot('portrait-phone');
+    await page.reload();
+    await soul.tap();
+    assert.equal(await another.count(),0);
+    assert.equal(await portrait.locator('.reflection-story').innerText(),narrative);
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await page.setViewportSize({ width: 1200, height: 850 });
     await page.reload();
@@ -188,9 +256,11 @@ const { chromium } = require("playwright"),
     await click("Goodbye");
     await click("Notebook");
     await shot("story");
+    await page.route("**/intro.json", route => route.fulfill({json:[{line:"Revised screenplay",seconds:4}]}));
     await click("Watch again");
     await intro.waitFor();
-    await page.waitForTimeout(1800);
+    await intro.getByText("Revised screenplay").waitFor();
+    await page.unroute("**/intro.json");
     await click("Skip intro");
     await page.getByRole("heading", {name:"Story"}).waitFor();
     assert.match(await page.innerText("#account"), /-\$200\.00/);
@@ -293,6 +363,8 @@ const { chromium } = require("playwright"),
     await page.waitForTimeout(180);
     await header("Live").click();
     await click("Configure Auto");
+    assert.equal(await page.locator("#personality").count(),0);
+    assert.equal(await page.innerText("#dialogTitle"),"Auto instructions");
     await page.check("#walk");
     await page.fill("#values", "Kindness");
     await page.check("#help");

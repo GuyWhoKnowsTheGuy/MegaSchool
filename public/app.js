@@ -112,6 +112,8 @@ function send(op, args = {}, done) {
       render();
       if (done) done();
       if (initial) welcome();
+      if (!op && s.me.reflection?.due && (!s.me.reflection.firstPrompt || explored >= 60000) &&
+          mapVisible() && !held && !target && busy === 1) askQuestion(false);
     })
     .catch((e) => { stop(); error(e.message); })
     .finally(() => (busy--));
@@ -229,12 +231,12 @@ const mode = btn(
   },
   $("tools"),
 );
-btn("SOUL.md", profile, $("tools"));
+btn("Soul", showSoul, $("tools"));
 function profile() {
-  show("My SOUL.md");
+  show("Auto instructions");
   el(
     "small",
-    "Private simulation instructions, not a personality assessment. Check only actions you allow.",
+    "Choose goals and check only the actions you allow. Answers in Soul guide how your student acts.",
   );
   const fields = {};
   for (const [k, v] of Object.entries(s.me.soul)) {
@@ -423,6 +425,76 @@ const unlockedStories = [{
   description: "One week before your first day at Eville Middle School.",
   play: pilot,
 }];
+function reflectionHeading(title) {
+  show(title);
+  const face = document.createElement('canvas');
+  face.width = face.height = 128;
+  face.setAttribute('aria-hidden','true');
+  const heading = $('dialogTitle');
+  heading.className = 'reflection-heading';
+  heading.prepend(face);
+  portrait(face, s.me.look);
+  heading.tabIndex = -1;
+  heading.focus();
+}
+function showSoul() {
+  const {name, reflection:q} = s.me;
+  reflectionHeading(`${name}’s Soul`);
+  if (q.summary) {
+    el('h3',`How ${name} Shows Up to Others`);
+    const story = el('div','');
+    story.className = 'reflection-story';
+    for (const paragraph of q.summary) el('p',paragraph,story);
+    return;
+  }
+  el('p',`Every answer helps shape how ${name} responds to the world.`);
+  const progress = el('div','');
+  progress.className = 'soul-progress';
+  el('strong',`${q.answered} of ${q.total} questions answered`,progress);
+  const bar = el('progress','',progress);
+  bar.setAttribute('aria-label','Questions answered');
+  bar.max = q.total;
+  bar.value = q.answered;
+  const more = btn(q.answered ? 'Answer another question' : 'Answer a question', () => askQuestion(true));
+  more.className = 'gold';
+  more.id = 'another-question';
+}
+function askQuestion(fromSoul) {
+  const q = s.me.reflection;
+  if (q.summary) return showSoul();
+  $('close').hidden = true;
+  const title = `What would ${s.me.name} do?`;
+  reflectionHeading(fromSoul ? title : 'Question of the Day');
+  if (!fromSoul) el('h3',title);
+  el('p',q.prompt).className = 'situation';
+  const group = el('div','');
+  group.className = 'responses';
+  q.options.forEach((text,choice) => btn(text, () => submit(choice), group));
+  const later = btn('Later', () => submit());
+  later.className = 'postpone';
+  if (!fromSoul) el('small','One question a day. Answer more anytime in Soul.').className = 'daily-note';
+  dialog.oncancel = event => { event.preventDefault(); later.click(); };
+  function submit(choice) {
+    const buttons = content.querySelectorAll('button');
+    for (const b of buttons) b.disabled = true;
+    const op = choice === undefined ? 'later' : 'answer';
+    send(op, {id:q.id,choice}, () => {
+      if (!group.isConnected) return;
+      dialog.oncancel = null;
+      $('close').hidden = false;
+      if (s.me.reflection.summary) showSoul();
+      else if (fromSoul) {
+        showSoul();
+        $('another-question').focus();
+      } else closeDialog();
+    }).then(() => {
+      if (!group.isConnected) return;
+      for (const b of buttons) b.disabled = false;
+      $('close').hidden = false;
+      dialog.oncancel = null;
+    });
+  }
+}
 function journal() {
   show(s.me.mode === "AI" ? "While away" : "Notebook");
   el("h3", "Story");
@@ -444,7 +516,6 @@ function journal() {
     }, entry);
   }
   el("small", `${s.me.soul.goal} · ${s.me.progress} Auto goal actions`);
-  btn("Refine instructions", profile);
   if (s.me.pending) {
     el("p", "Decision: join Lantern Club? Visit Clubs to approve.");
     btn("Decline", () => send("dismiss", {}, journal));
@@ -551,7 +622,17 @@ function walk() {
   if (next) step(next);
   else stop();
 }
+// Count foreground time on the live map, including pauses to look around.
+// Never charge a suspended tab's entire frame gap to exploration.
+let explored = 0, lastMapFrame;
+function mapVisible() {
+  return s?.me.mode === 'Live' && !document.hidden && !dialog.open && !conversation && !$('play').hidden;
+}
 function frame(t) {
+  if (s?.me.reflection?.firstPrompt && mapVisible()) {
+    if (lastMapFrame !== undefined) explored += Math.min(250, t - lastMapFrame);
+    lastMapFrame = t;
+  } else lastMapFrame = undefined;
   if (s) {
     if (held && !busy && t - last > 150) step(held);
     if (target && !busy && t - last > 115) walk();
