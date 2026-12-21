@@ -1,0 +1,147 @@
+// AGPL-3.0-only
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+(async () => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  const origin = "http://127.0.0.1:4295";
+  const child = spawn(process.execPath, ["server.mjs"], {
+    env: {
+      ...process.env,
+      PORT: "4295",
+      SCHOOL_DB: ":memory:",
+      SCHOOL_PUBLIC_HOST: "",
+      SCHOOL_INVITE: "test-only",
+    },
+  });
+  try {
+    await Promise.race([
+      once(child.stdout, "data"),
+      once(child, "exit").then(() => {
+        throw Error("startup failed");
+      }),
+    ]);
+    const page = await browser.newPage({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 },
+    });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e));
+    page.setDefaultTimeout(5000);
+    const cdp = await page.context().newCDPSession(page);
+    const post = async (page, data = {}) => {
+      const response = await page.request.post(origin + "/play", {
+        headers: { origin },
+        data,
+      });
+      assert.equal(response.status(), 200);
+      return (await response.json()).me;
+    };
+    const enroll = async (p, name) => {
+      await post(p, {
+        op: "enroll",
+        name,
+        adult: true,
+        eligibilityVersion: 1,
+        invite: "test-only",
+        look: 1,
+      });
+      await post(p, { op: "ackRegistration" });
+    };
+    await enroll(page, "Moss");
+    await page.goto(origin);
+    const map = page.locator("#map"),
+      action = page.locator("#talk"),
+      phone = page.locator("#bag");
+    await map.waitFor();
+    assert.equal(await action.textContent(), "Talk to Pico");
+    const position = await phone.boundingBox();
+    const point = async (x, y) =>
+      map.evaluate(
+        (m, [x, y]) => {
+          const r = m.getBoundingClientRect();
+          return {
+            x: r.left + m.clientLeft + (x * m.clientWidth) / m.width,
+            y: r.top + m.clientTop + (y * m.clientHeight) / m.height,
+          };
+        },
+        [x, y],
+      );
+    const touch = async (type, x, y) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: x == null ? [] : [await point(x, y)],
+      });
+    const tap = async (x, y) => {
+      const p = await point(x, y);
+      await page.touchscreen.tap(p.x, p.y);
+    };
+    async function until(predicate) {
+      for (let i = 0; i < 60; i++) {
+        const p = await post(page);
+        if (predicate(p)) return p;
+        await page.waitForTimeout(60);
+      }
+      assert.fail(
+        "Did not reach destination: " + JSON.stringify(await post(page)),
+      );
+    }
+    async function stationary() {
+      await page.waitForTimeout(230);
+      const a = await post(page);
+      await page.waitForTimeout(480);
+      const b = await post(page);
+      assert.deepEqual([a.room, a.x, a.y], [b.room, b.x, b.y]);
+      return b;
+    }
+    await touch("touchStart", 398, 155);
+    await until((p) => p.x >= 11);
+    await action.waitFor({ state: "hidden" });
+    assert.deepEqual(await phone.boundingBox(), position);
+    await touch("touchMove", 280, 80);
+    await until((p) => p.y <= 4);
+    await touch("touchEnd");
+    const released = await stationary();
+    assert.ok(released.y >= 3 && released.room === 0);
+    await touch("touchStart", 10, 96);
+    await until((p) => p.x <= released.x - 2);
+    await touch("touchCancel");
+    const cancelled = await stationary();
+    assert.ok(cancelled.x > 0);
+    await touch("touchStart", cancelled.x * 24 + 12, 235);
+    await until((p) => p.y >= 6);
+    await touch("touchEnd");
+    await stationary();
+    await tap(60, 84);
+    await until((p) => !p.room && p.x === 2 && p.y === 3);
+    await page.getByText("Enter Art studio", { exact: true }).waitFor();
+    await page.keyboard.press("e");
+    await until((p) => p.room === 1);
+    await page.getByText("Exit to hall", { exact: true }).tap();
+    await until((p) => p.room === 0);
+    const peer = await browser.newPage();
+    await enroll(peer, "Fern");
+    await tap(204, 180);
+    await until((p) => p.x === 8 && p.y === 7);
+    await page.waitForTimeout(130);
+    await page.keyboard.press("ArrowUp");
+    await until((p) => p.x === 8 && p.y === 6);
+    await page.getByText("Nearby (2)", { exact: true }).tap();
+    await page.getByText("Wave to Fern", { exact: true }).tap();
+    await page.waitForFunction(() => !document.querySelector("dialog").open);
+    await page.waitForTimeout(200);
+    assert.equal((await post(peer)).log[0].type, "Wave");
+    await tap(252, 156);
+    await until((p) => p.x === 10 && p.y === 6);
+    await action.filter({ hasText: "Wave to Fern" }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      "Hold, drag, release, cancel, fixed Phone, contextual actions and wave passed",
+    );
+  } finally {
+    child.kill();
+    await browser.close();
+  }
+})();

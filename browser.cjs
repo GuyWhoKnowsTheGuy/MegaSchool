@@ -246,7 +246,7 @@ const { chromium } = require("playwright"),
     assert.match(await page.innerText("#content"), /sixth grade/i);
     await page.keyboard.press("Escape");
     await shot("hall");
-    await click("Talk");
+    await click("Talk to Pico");
     await page.locator("#play .speech:visible").waitFor();
     assert.equal(await page.locator("dialog[open]").count(), 0);
     await page.waitForSelector("#answers button:not([disabled])");

@@ -116,7 +116,7 @@ function send(op, args = {}, done) {
       if (done) done();
       if (initial) welcome();
       if (!op && s.me.reflection?.due && (!s.me.reflection.firstPrompt || explored >= 60000) &&
-          mapVisible() && !held && !target && busy === 1) askQuestion(false);
+          mapVisible() && !held && !target && !gesture && busy === 1) askQuestion(false);
     })
     .catch((e) => { stop(); error(e.message); })
     .finally(() => (busy--));
@@ -301,6 +301,35 @@ function nearby() {
     (q) => q.room === p.room && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) <= 2,
   );
 }
+function greeting(q) {
+  return (q.mode === 'NPC' ? 'Talk to ' : 'Wave to ') + q.name;
+}
+function board() {
+  if (s.me.room === 3) return clubs();
+  show('Bell schedule');
+  s.periods.forEach((p, i) => el('article', `${8 + i}:00 · ${p}`));
+}
+function actions() {
+  if (s.me.mode !== 'Live') return [];
+  const {room,x,y} = s.me;
+  const list = nearby().map(q => [greeting(q), () => talk(q)]);
+  const door = s.doors.indexOf(x);
+  if (!room && y === 3 && door !== -1)
+    list.push(['Enter ' + s.rooms[door+1], () => { target = {room,x,y,exit:'ArrowUp'}; }]);
+  if (room && x === 8 && y >= 8)
+    list.push(['Exit to hall', () => { target = {room,x:8,y:9,exit:'ArrowDown'}; }]);
+  if (room && y === 3 && Math.abs(x-8) <= 2)
+    list.push([room === 3 ? 'View clubs' : 'Bell schedule', board]);
+  return list;
+}
+function interact() {
+  stop();
+  const options=actions();
+  if (!options.length) return;
+  if (options.length===1) return options[0][1]();
+  show('Nearby');
+  for(const [label,invoke] of options) btn(label,()=>{dialog.close();invoke()});
+}
 function render() {
   const p = s.me;
   accountView(p.account);
@@ -309,7 +338,10 @@ function render() {
     $('schoolTime').textContent=s.time;
     $('schoolPeriod').textContent=`Day ${s.day} · ${s.period}`;
   }
-  $("talk").disabled = p.mode === "AI";
+  if (gesture && (p.room!==gesture.room || p.mode!=='Live')) stop();
+  const options=actions();
+  $('talk').hidden = !options.length;
+  $('talk').textContent = options.length>1 ? `Nearby (${options.length})` : options[0]?.[0] ?? '';
   $("clock").textContent = `Day ${s.day} · ${s.time} · ${s.period}`;
   $("username").textContent = p.name;
   $("grade").textContent = gradeLabel(p.grade);
@@ -318,16 +350,7 @@ function render() {
   $("hint").textContent =
     p.mode === "AI"
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
-      : nearby().length
-        ? "Tap to walk · Talk to " +
-          nearby()
-            .map((q) => q.name)
-            .join(", ")
-        : p.room
-          ? "Tap board for " +
-            (p.room === 3 ? "clubs" : "schedule") +
-            " · Exit ↓ HALL"
-          : "Tap to walk · Tap a door or classmate";
+      : p.room ? 'Tap board · Exit ↓ HALL' : 'Tap to walk · Hold & drag to steer';
 }
 function endConversation() {
   if (!conversation) return;
@@ -392,32 +415,14 @@ function updatePartner() {
   if (below) box.style.top = `${map.clientTop+bottom}px`;
 }
 new ResizeObserver(updatePartner).observe($("map"));
-function talk(person) {
+function talk(q) {
   stop();
-  const list = person ? [person] : nearby();
-  if (!list.length) {
-    show("Say hello");
-    el("p", "Move within two tiles of a student.");
-    return;
-  }
-  function visit(q) {
-    if (q.mode !== "NPC")
-      return send("wave", { id: q.id }, () => dialog.close());
-    dialog.close();
-    send("talk", { id: q.id }, () => {
-      if (!dialog.open && s.me.mode === "Live") converse(q);
-    });
-  }
-  if (list.length === 1) visit(list[0]);
-  else {
-    show("Nearby");
-    for (const q of list)
-      btn((q.mode === "NPC" ? "Talk to " : "Wave to ") + q.name, () =>
-        visit(q),
-      );
-  }
+  if (q.mode !== 'NPC') return send('wave', {id:q.id});
+  send('talk', {id:q.id}, () => {
+    if (!dialog.open && s.me.mode === 'Live') converse(q);
+  });
 }
-$("talk").onclick = () => talk();
+$('talk').onclick = interact;
 const unlockedStories = [{
   title: "Commonwealth — Prologue",
   description: "One week before your first day at Eville Middle School.",
@@ -574,16 +579,19 @@ window.onkeydown = (e) => {
     e.key;
   if (Object.hasOwn(keys, k)) {
     e.preventDefault();
-    target = null;
+    stop();
     held = k;
     step(k);
-  } else if (e.key === "e") talk();
+  } else if (e.key === "e") interact();
 };
+let gesture = null;
 function stop() {
+  clearTimeout(gesture?.timer);
+  gesture = null;
   held = "";
   target = null;
 }
-window.onkeyup = () => (held = "");
+window.onkeyup = () => { if (!gesture) held = ''; };
 window.onblur = stop;
 document.addEventListener("visibilitychange", stop);
 
@@ -1137,7 +1145,46 @@ function results(b, follow, back) {
   );
 }
 
-$("map").onclick = (e) => {
+// A short press chooses a destination; a held pointer steers until release.
+const surface = $('map');
+surface.oncontextmenu = event => event.preventDefault();
+function steer(g) {
+  const dx=g.x-g.originX, dy=g.y-g.originY;
+  if (Math.hypot(dx,dy)<8) held='';
+  else if (Math.abs(dx)>Math.abs(dy)) held=dx>0?'ArrowRight':'ArrowLeft';
+  else held=dy>0?'ArrowDown':'ArrowUp';
+}
+surface.onpointerdown = e => {
+  if (!e.isPrimary || e.button!==0 || dialog.open || !s) return;
+  stop();
+  surface.setPointerCapture(e.pointerId);
+  const rect=surface.getBoundingClientRect();
+  const {x,y,room}=s.me;
+  const g=gesture={id:e.pointerId, room, x:e.clientX, y:e.clientY,
+    originX:rect.left+surface.clientLeft+(x*24+12)*surface.clientWidth/surface.width,
+    originY:rect.top+surface.clientTop+(y*24+12)*surface.clientHeight/surface.height};
+  if (mapVisible()) g.timer=setTimeout(()=>{
+    if (gesture!==g || !mapVisible()) return;
+    g.active=true;
+    steer(g);
+  },250);
+};
+surface.onpointermove=e=>{
+  const g=gesture;
+  if(g?.id!==e.pointerId)return;
+  g.x=e.clientX;g.y=e.clientY;
+  if(g.active)steer(g);
+};
+surface.onpointercancel=surface.onlostpointercapture=e=>{
+  if(gesture?.id===e.pointerId)stop();
+};
+surface.onpointerup=e=>{
+  if(gesture?.id!==e.pointerId)return;
+  const tap=!gesture.active;
+  stop();
+  if(tap)tapMap(e);
+};
+function tapMap(e) {
   stop();
   if (!s || dialog.open) return;
   if (conversation) return revealTurn(Infinity);
@@ -1146,10 +1193,7 @@ $("map").onclick = (e) => {
     y = (e.clientY - rect.top - map.clientTop) * map.height / map.clientHeight;
   const {room, mode} = s.me;
   if (room && y < 70 && x >= 130 && x <= 278) {
-    if (room === 3) return clubs();
-    show("Bell schedule");
-    s.periods.forEach((p, i) => el("article", `${8 + i}:00 · ${p}`));
-    return;
+    return board();
   }
   if (mode !== "Live") return;
   const door = s.doors.find(col => Math.abs(x - (col * 24 + 12)) <= 26);
