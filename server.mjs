@@ -490,6 +490,8 @@ if (import.meta.main) {
   mkdirSync("data", { recursive: true });
   const publicHost = process.env.SCHOOL_PUBLIC_HOST;
   if (publicHost && !process.env.SCHOOL_INVITE) throw Error('Missing invite');
+  const sha = process.env.RAILWAY_GIT_COMMIT_SHA || "";
+  const revision = /^[0-9a-f]{40}$/.test(sha) ? sha : "";
   let windowEnd = 0, attempts = 0, accepted = 0;
   const invite = process.env.SCHOOL_INVITE || random().slice(0, 12),
     port = Number(process.env.PORT || 4173);
@@ -515,9 +517,11 @@ if (import.meta.main) {
       if (req.method === "GET" && Object.hasOwn(files, req.url)) {
         const file = files[req.url];
         res.setHeader("Content-Type", mime[file.split(".").pop()]);
-        return res.end(
-          readFileSync(new URL("public/" + file, import.meta.url)),
-        );
+        const asset = readFileSync(new URL("public/" + file, import.meta.url));
+        if (file !== "index.html") return res.end(asset);
+        return res.end(asset.toString()
+          .replace("{{revision}}", revision ? `/tree/${revision}` : "")
+          .replace("{{version}}", revision.slice(0, 7) || "local"));
       }
       check(
         req.method === "POST" &&

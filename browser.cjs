@@ -3,9 +3,11 @@ const { chromium } = require("playwright"),
 (async () => {
   require("node:fs").mkdirSync("data/screens", { recursive: true });
   const b = await chromium.launch({ channel: "chrome" });
+  const revision = "0123456789abcdef".repeat(2) + "01234567";
   const srv = require("child_process").spawn(process.execPath, ["server.mjs"], {
     env: {
       ...process.env,
+      RAILWAY_GIT_COMMIT_SHA: revision,
       PORT: "4287",
       SCHOOL_INVITE: "test-only",
       SCHOOL_DB: ":memory:",
@@ -42,7 +44,20 @@ const { chromium } = require("playwright"),
     );
     const help = page.getByRole("button", { name: "Invitation code help" });
     const office = page.getByRole("dialog", { name: /School Office/i });
+    const footer = page.locator("footer");
+    assert.equal(await footer.innerText(), `Adult playtest · AGPL source · Version: ${revision.slice(0, 7)}`);
+    assert.equal(await footer.locator("a").getAttribute("href"),
+      `https://github.com/GuyWhoKnowsTheGuy/MegaSchool/tree/${revision}`);
+    assert.equal(await footer.locator("a").innerText(), "AGPL source");
     await shot("login");
+    await page.setViewportSize({ width: 360, height: 540 });
+    for (const y of [0, 2000]) {
+      await page.evaluate(y => window.scrollTo(0, y), y);
+      assert.equal(await footer.evaluate(e => e.getBoundingClientRect().bottom), 540);
+    }
+    assert.ok(await page.evaluate(() => document.querySelector("#start").getBoundingClientRect().bottom <=
+      document.querySelector("footer").getBoundingClientRect().top));
+    await page.setViewportSize({ width: 1200, height: 850 });
     await help.press("Enter");
     assert.match(await office.innerText(), /person who invited you/);
     assert.match(await office.innerText(), /adult test invite:/);
@@ -87,6 +102,7 @@ const { chromium } = require("playwright"),
     await intro.waitFor();
     await click("Pause");
     await intro.locator(".speech:visible").waitFor();
+    assert.ok(await footer.isHidden());
     await shot("pilot-office");
     const panels = [];
     await page.keyboard.press("Escape");
