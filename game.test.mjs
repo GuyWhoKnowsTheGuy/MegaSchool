@@ -123,12 +123,15 @@ test("offline representative follows preferences and stops at approval, even acr
   assert.equal(other.people[0].mode, "AI");
   next.close();
 });
-test("voluntary club, shared mural, human-only ranked ballot, certification and age out", () => {
+test("voluntary club, shared mural, club president with NPC ballots, certification and age out", () => {
   const g = open(":memory:", "test-only", 0),
     { key } = g.act("", enroll, 0),
     b = g.act("", { ...enroll, name: "Lime" }, 0).key;
   const act = (op, data = {}, t = 0, k = key) =>
     g.act(k, { op, ...data }, t).state;
+  assert.deepEqual(act(null).clubs.map(c=>c.name), ['STEAM Punks','The Fourth Estate','The Side Hustlers']);
+  const custom = act('create',{name:'Kite Crew',description:'Fly a kite'}).clubs[3];
+  assert.ok(custom.joined && custom.description==='Fly a kite');
   const ballot = { club: 0, election: 0, rank: [2, 0, 1] };
   assert.throws(() => act("vote", ballot));
   act("join", { club: 0 });
@@ -142,15 +145,18 @@ test("voluntary club, shared mural, human-only ranked ballot, certification and 
   act("vote", ballot);
   assert.throws(() => act("vote", ballot));
   act("vote", { ...ballot, rank: [0, 2] }, 0, b);
-  const result = act(null, {}, 70000).board;
-  assert.equal(result.winner, 0);
-  assert.equal(result.rounds.length, 3);
-  assert.equal(result.seats[0].age, 18);
-  const next = act(null, {}, 480000).board;
-  assert.notEqual(next.seats[0].name, result.seats[0].name);
+  const result = act(null, {}, 70000).clubs[0];
+  const first = result.history[0];
+  assert.equal(first.count,9);
+  assert.ok(first.rounds.length>=2);
+  assert.equal(result.president.name,first.candidates[first.winner].name);
+  assert.equal(first.mine[0],2);
+  assert.equal(act(null,{},70000,b).clubs[0].history[0].mine[0],0);
+  assert.ok(!JSON.stringify(result).includes('ballots'));
+  assert.deepEqual(act(null,{},480000).clubs[0].history[0],first);
   assert.throws(() => act("vote", ballot, 480000));
   for (const y of [4, 8, 12, 16, 20, 21]) {
-    const board = act(null, {}, 480000 * y).board;
+    for(const board of act(null, {}, 480000 * y).coop.trusts)
     assert.ok(
       board.seats.filter((q) => q.age === 18).length >= Math.min(5, y / 4),
     );
@@ -180,7 +186,7 @@ test("untrusted planner cannot exceed permission; throwing planner falls back", 
     const result = g.act(key, {}, 10000).state;
     assert.equal(result.me.log[0].type, "Conversation");
     assert.equal(result.me.ledger.length, 0);
-    assert.equal(result.board.count, 0);
+    assert.ok(result.clubs.every(c=>c.race.count===0));
     g.close();
   }
 });
@@ -289,4 +295,116 @@ test("registration debits once; only acknowledgment clears the private notice", 
     acknowledged: true,
   });
   next.close();
+});
+const day = 480000;
+test("General Co-op: voluntary, no club, private dividends pay registration, stop on exit", () => {
+  const path = db(),
+    g = open(path, "test-only", 0);
+  const { key, state } = g.act("", enroll, 0);
+  const peer = g.act("", { ...enroll, name: "Oak" }, 0).key;
+  assert.equal(state.coop?.member, false);
+  assert.equal(g.act(key, { op: "optIn" }, 0).state.coop.member, true);
+  assert.throws(() => g.act(key, { op: "optIn" }, 0));
+  g.close();
+  const h = open(path, "test-only", 0);
+  const paid = h.act(key, {}, day * 6).state;
+  assert.ok(paid.me.account.balance >= 0);
+  assert.equal(h.act(peer, {}, day * 6).state.me.account.balance, -200);
+  assert.deepEqual(
+    paid.coop.trusts.map((t) => t.seats.filter((s) => s.age === 18).length),
+    [1, 1],
+  );
+  h.act(key, { op: "optOut" }, day * 6);
+  assert.equal(
+    h.act(key, {}, 20 * day).state.me.account.balance,
+    paid.me.account.balance,
+  );
+  h.close();
+});
+test("Pitch to youth, earn from sales, match the first equity offer, keep ownership on aging out", () => {
+  const path = db(),
+    g = open(path, "test-only", 0),
+    { key } = g.act("", enroll, 0);
+  const act = (op, args = {}, t = 0) => g.act(key, { op, ...args }, t).state;
+  const pitch = { product: 0, customer: 1, price: 4 };
+  assert.equal(act("pitch", pitch).coop.business.approved, false);
+  const approved = act("pitch", { ...pitch, customer: 0, price: 12 });
+  assert.equal(approved.coop.business.approved, true);
+  assert.equal(approved.me.account.balance, -200);
+  assert.equal(approved.coop.business.owned, 100);
+  assert.throws(() => act("pitch", pitch));
+  assert.throws(() => act("offer"));
+  const sold = act("sell");
+  assert.equal(sold.me.account.balance, -140);
+  assert.throws(() => act("sell"));
+  const sale = act("offer").coop.business;
+  assert.equal(sale.owned, 90);
+  assert.equal(sale.buyer, "General Co-op");
+  assert.throws(() => act("offer"));
+  act("optIn");
+  g.close();
+  const raw = new DatabaseSync(path),
+    w = JSON.parse(raw.prepare("SELECT body FROM world").get().body);
+  w.players[0].age = 19;
+  raw.prepare("UPDATE world SET body=?").run(JSON.stringify(w));
+  raw.close();
+  const h = open(path, "test-only", 0),
+    s = h.act(key, {}, 2 * day).state;
+  assert.equal(s.coop.member, false);
+  assert.equal(s.coop.business.owned, 90);
+  assert.equal(s.me.dividends, undefined);
+  assert.throws(() => h.act(key, { op: "optIn" }, 2 * day));
+  h.close();
+});
+test("Custom club: winning player, transferred and exhausted ballots survive restart without exposing private votes", () => {
+  const path = db(),
+    g = open(path, "test-only", 0);
+  const keys = ["Ada", "Bex", "Cam", "Dee", "Eli", "Flo", "Gia"].map(
+    (name) => g.act("", { ...enroll, name }, 0).key,
+  );
+  const act = (i, op, args = {}) =>
+    g.act(keys[i], { op, club: 3, election: 0, ...args }, 0).state;
+  act(0, "create", { name: "Zine Lab" });
+  for (let i = 1; i < 6; i++) act(i, "join");
+  for (let i = 0; i < 3; i++) act(i, "stand");
+  [[0], [0], [1], [1], [2, 1], [2]].forEach((rank, i) =>
+    act(i, "vote", { rank }),
+  );
+  act(4, "leave");
+  g.close();
+  const h = open(path, "test-only", 0);
+  const replay = (i) => h.act(keys[i], {}, day * 10).state.clubs[3].history[0];
+  assert.equal(replay(4).candidates[replay(4).winner].name, "Bex");
+  assert.deepEqual(replay(4).mine, [2, 1]);
+  assert.deepEqual(replay(5).mine, [2, null]);
+  assert.equal(replay(6).mine, undefined);
+  assert.equal(replay(6).ballots, undefined);
+  h.close();
+});
+test("Legacy migration preserves clubs and does not fabricate elections or retroactive payouts", () => {
+  const path = db(),
+    g = open(path, "test-only", 0);
+  const { key } = g.act("", enroll, 0);
+  g.close();
+  const raw = new DatabaseSync(path),
+    w = JSON.parse(raw.prepare("SELECT body FROM world").get().body);
+  w.clubs = ["Lantern Club", "Kite Crew"].map((name) => ({
+    name,
+    members: [1],
+    work: {},
+    tiles: 7,
+  }));
+  delete w.fund;
+  w.board = { year: 9, seats: [], ballots: { 1: [0] } };
+  w.tick = 9 * 48;
+  raw.prepare("UPDATE world SET body=?").run(JSON.stringify(w));
+  raw.close();
+  const h = open(path, "test-only", 0),
+    s = h.act(key, { op: "optIn" }, day * 80).state;
+  assert.equal(s.clubs[0].tiles, 7);
+  assert.equal(s.clubs[3].name, "Kite Crew");
+  assert.equal(s.clubs[0].history.length, 0);
+  assert.equal(s.me.account.balance, -200);
+  assert.equal(s.coop.elapsed, 0);
+  h.close();
 });

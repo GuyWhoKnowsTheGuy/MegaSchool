@@ -7,6 +7,7 @@ import { parseIntro } from "./intro.mjs";
 import { reflection, respond, tendencies } from "./reflections.mjs";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { choices, defaults, decide } from "./planner.mjs";
+import { manage, cooperative, settle } from "./coop.mjs";
 import { society, advance, summary, organize } from "./society.mjs";
 const random = () => randomBytes(24).toString("hex");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
@@ -215,7 +216,7 @@ function autonomous(p, t, planner) {
         p,
         t,
         "ApprovalRequested",
-        "Should we join Lantern Club? No membership change.",
+        "Should we join STEAM Punks? No membership change.",
         "Only you can join",
       );
     }
@@ -379,7 +380,9 @@ function command(w, key, a, now) {
     check(p.mode === "Live" && q !== p && near(p, q));
     record(q, t, "Wave", p.name + " waved at you!", "Nearby greeting");
     record(p, t, "Wave", "Waved at " + q.name);
-  } else if (["create", "join", "leave", "project", "vote"].includes(a.op)) {
+  } else if (["optIn","optOut","pitch","sell","offer"].includes(a.op)) {
+    manage(w,p,a,check,record);
+  } else if (["create", "join", "leave", "project", "stand", "vote"].includes(a.op)) {
     organize(w, p, a, check, record);
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   w.online.set(p.id, now);
@@ -391,6 +394,7 @@ function command(w, key, a, now) {
     key,
     state: {
       ...summary(w, p),
+      coop:cooperative(w,p),
       me,
       rooms,
       doors,
@@ -430,7 +434,7 @@ export function open(path, invite, start = Date.now(), planner = decide) {
   function act(key, a, now = Date.now()) {
     const w = load(),
       target = Math.max(w.tick, Math.floor((now - w.start) / 10000));
-    const changed = w.tick !== target;
+    const changed = w.tick !== target || !w.fund;
     for (const p of w.players)
       if (p.mode === "AI") {
         if (target - w.tick > 96)
@@ -444,6 +448,7 @@ export function open(path, invite, start = Date.now(), planner = decide) {
         for (let i = Math.max(w.tick + 1, target - 95); i <= target; i++)
           autonomous(p, i, planner);
       }
+    settle(w,Math.floor(target/48),record);
     advance(w, target);
     w.tick = target;
     Object.defineProperty(w, "online", { value: online });
@@ -501,6 +506,8 @@ if (import.meta.main) {
   mkdirSync("data", { recursive: true });
   const publicHost = process.env.SCHOOL_PUBLIC_HOST;
   if (publicHost && !process.env.SCHOOL_INVITE) throw Error('Missing invite');
+  const cookieName = !publicHost && process.env.SCHOOL_PREVIEW === '1' ? 'mega_preview' : 'mega';
+  const sessionPattern = new RegExp(`(?:^|; )${cookieName}=([a-f0-9]{48})(?:;|$)`);
   const sha = process.env.RAILWAY_GIT_COMMIT_SHA || "";
   const revision = /^[0-9a-f]{40}$/.test(sha) ? sha : "";
   let windowEnd = 0, attempts = 0, accepted = 0;
@@ -525,6 +532,11 @@ if (import.meta.main) {
         (publicHost && req.headers.host === publicHost) ||
         (req.socket.remoteAddress === "127.0.0.1" && ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host)),
       );
+      // Private playtest only: user-supplied PowerPoint exports stay out of public/ and Git.
+      if (!publicHost && req.method==='GET' && /^\/rcv\/2[0-4]\.png$/.test(req.url)) {
+        res.setHeader('Content-Type','image/png');
+        return res.end(readFileSync('data'+req.url));
+      }
       if (req.method === "GET" && req.url === "/intro.json") {
         const shots = readIntro();
         res.setHeader("Content-Type", "application/json");
@@ -552,7 +564,7 @@ if (import.meta.main) {
         check(body.length <= 8192);
       }
       const key =
-        req.headers.cookie?.match(/(?:^|; )mega=([a-f0-9]{48})(?:;|$)/)?.[1] ||
+        req.headers.cookie?.match(sessionPattern)?.[1] ||
         "";
       const a = JSON.parse(body);
       check(a && typeof a === "object" && !Array.isArray(a));
@@ -568,7 +580,7 @@ if (import.meta.main) {
       if (result.key !== key)
         res.setHeader(
           "Set-Cookie",
-          `mega=${result.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${publicHost ? "; Secure" : ""}`,
+          `${cookieName}=${result.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${publicHost ? "; Secure" : ""}`,
         );
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(result.state));

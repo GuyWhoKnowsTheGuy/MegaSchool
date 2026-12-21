@@ -417,3 +417,50 @@ dialog.pilot {
   .screen .speech { font-size:12px; padding:4px 8px; max-width: min(94%,65ch); }
   .pilot:has(.speech) #content { padding-top: 42px; }
 }
+ dialog:has(.reel) {width:min(96vw,820px);padding:14px;}
+.reel img {display:block;width:100%;max-height:47dvh;object-fit:contain;}
+.reel {clear:both;line-height:1.3;}
+.deck {text-align:center;position:sticky;bottom:0;background:#37315c;}
+.tally {display:grid;grid-template-columns:44px 1fr;gap:10px;padding:5px;border:2px solid transparent;border-radius:8px;}
+.tally canvas {width:44px;height:44px;border-radius:8px;}
+.tally progress {display:block;width:100%;accent-color:#80e4c2;}
+.tally:nth-child(3n+1) progress {accent-color:#ffca54;}
+.tally:nth-child(3n+2) progress {accent-color:#fe877e;}
+.picked {border-color:#ffca54;background:#241e45;}
+@media(max-width:480px){.deck button{padding:8px;min-height:44px} dialog:has(.reel) h2 {font-size:1.15em}}
+/* Pocket launcher and General Co-op */
+#tools #bag {background:#99e7dc;color:#211d3c}
+#bag::before {content:'';display:inline-block;width:10px;height:16px;border:2px solid;border-radius:4px;vertical-align:middle;margin-right:9px;box-shadow:inset 0 -3px #221f43}
+dialog[data-handset] {width:min(382px,96vw);height:min(700px,94dvh);max-height:96dvh;padding:0;border:7px solid #111125;border-radius:36px;box-shadow:0 0 0 2px #988fb9,0 15px 45px #100c25ab;background:#30294d;isolation:isolate;overflow:hidden}
+dialog[data-handset][open]{display:flex;flex-direction:column}
+[data-handset] #content{padding:10px 17px 24px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;flex:1}
+[data-handset] #close,.phoneTop button{border:none;background:none;color:inherit;box-shadow:none;margin:0;padding:0;font:700 14px system-ui;touch-action:manipulation}
+[data-handset] #close{position:absolute;top:3px;right:9px;z-index:2;font-size:26px}
+.phoneTop{display:flex;align-items:center;flex:none;height:50px;padding:0 18px;font:800 11px system-ui;letter-spacing:2px}
+.speaker{position:absolute;left:50%;top:14px;transform:translateX(-50%);height:17px;width:26%;background:#111125;border-radius:20px}
+[data-handset=launcher] #dialogTitle{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+.wallpaper{position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+[data-handset=launcher] #content{text-align:center;font:600 14px system-ui;color:white;text-shadow:0 2px 3px #261853;display:flex;flex-direction:column;align-items:center}
+#schoolTime{font:750 clamp(34px,7dvh,56px)/1.15 system-ui;letter-spacing:-2px}
+#schoolPeriod{margin:4px 0 16px;font-size:16px}
+.apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:18px 2px;margin:10px auto 24px;padding:17px 0;background:#2a205f69;border-radius:23px;border:1px solid #ffffff40}
+#content .apps button{font:650 13px system-ui;padding:0;margin:0;border:none;background:none;box-shadow:none;display:flex;align-items:center;flex-direction:column;gap:6px;text-shadow:0 1px 4px #27154f;touch-action:manipulation}
+.apps span{position:relative;display:grid;place-items:center;width:clamp(47px,8dvh,60px);aspect-ratio:1;border-radius:28%;box-shadow:inset 0 3px #ffffff70,inset 0 -4px #2a134633,0 4px 0 #23134180}
+.apps svg{width:63%;fill:none;stroke:#261e45;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.badge:after{content:'';position:absolute;right:-3px;top:-3px;border:2px solid white;background:#e84362;border-radius:100%;width:12px;height:12px}
+#content .phoneWidget{margin:auto 0 0;width:100%;text-align:left;border:1px solid #ffffff42;background:#201c43ed;box-shadow:none;padding:14px 18px;border-radius:20px;touch-action:manipulation}
+.phoneWidget span{color:#85f5cd;font-size:13px}.phoneWidget div{font-size:22px;margin-top:3px}
+dialog[data-handset=finance]{background:#f8f5e9;color:#1c353a;font:500 15px/1.45 system-ui}
+[data-handset=finance] :is(h2,h3,b,small){color:#15433f}
+[data-handset=finance] #content h3{color:#145246;font-size:18px}
+[data-handset=finance] #content button,.bankTabs button{touch-action:manipulation;border:none;box-shadow:none;background:#dfebe1;color:#17473e;font-weight:700;padding:10px 12px;border-radius:13px}
+[data-handset=finance] #content button{margin:6px 0;width:100%}
+[data-handset=finance] #content :is(.bankAction,.gold){background:#176251;color:white}
+[data-handset=finance] #content small{display:block;margin-top:8px;text-align:center}
+.bankTabs{display:grid;grid-template-columns:repeat(4,1fr);padding:8px 6px 12px;background:#fffdf6;border-top:1px solid #e2e1d3}
+.bankTabs button{font-size:13px;padding:6px 2px;background:none}
+.bankTabs [aria-current]{background:#c5f1d8;color:#103e34}
+.bankRow{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #d7e1d8;padding:12px 0}
+.cashCard{border-radius:20px;color:white;background:radial-gradient(circle at 100% 10%,#287365 0 22%,transparent 22.5%),#184d49;padding:18px;font-size:13px}
+.cashCard div{font-size:32px;font-weight:750;letter-spacing:-1px}
+.cashCard progress{width:100%;height:10px;display:block;accent-color:#ffcf6b;margin:10px 0}

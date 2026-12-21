@@ -24,6 +24,9 @@ function btn(text, fn, parent) {
   return b;
 }
 function show(title) {
+  delete dialog.dataset.handset;
+  dialog.querySelectorAll('.phoneTop,.bankTabs').forEach(node=>node.remove());
+  content.scrollTop=0;
   endConversation();
   stop();
   content.replaceChildren();
@@ -143,7 +146,7 @@ function accountView(account) {
   const amount = dollars.format(balance);
   $("balance").textContent = amount;
   $("balance").classList.toggle("negative", balance < 0);
-  $("deadline").textContent = due;
+  $("deadline").textContent = !fee ? "School dollars" : balance>=0 ? "Registration paid" : due;
   if (stopPilot && (!acknowledged || dialog.classList.contains("replay"))) return;
   if (acknowledged) {
     if (stopPilot) closeDialog();
@@ -174,6 +177,7 @@ function accountView(account) {
 }
 function welcome() {
   if (s.me.account && !s.me.account.acknowledged) return;
+  if (location.hash === "#phone") return phone();
   if (s.me.mode === "AI") journal();
 }
 const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
@@ -213,7 +217,7 @@ function goLive() {
   send("mode", { mode: "Live" }, journal);
 }
 $("status").onclick = () => {
-  show(modeLabel(s.me.mode));
+  handset(modeLabel(s.me.mode),"app");
   if (s.me.mode === "Live") {
     el("p", "You control your character. Switch to Auto to let your character act for you.");
     btn("Configure Auto", profile);
@@ -223,15 +227,6 @@ $("status").onclick = () => {
     btn("Go Live", goLive);
   }
 };
-const mode = btn(
-  "Start Auto",
-  () => {
-    if (s.me.mode === "AI") goLive();
-    else profile();
-  },
-  $("tools"),
-);
-btn("Soul", showSoul, $("tools"));
 function profile() {
   show("Auto instructions");
   el(
@@ -310,7 +305,10 @@ function render() {
   const p = s.me;
   accountView(p.account);
   updatePartner();
-  mode.textContent = p.mode === "AI" ? "Go Live" : "Start Auto";
+  if($('schoolTime')){
+    $('schoolTime').textContent=s.time;
+    $('schoolPeriod').textContent=`Day ${s.day} · ${s.period}`;
+  }
   $("talk").disabled = p.mode === "AI";
   $("clock").textContent = `Day ${s.day} · ${s.time} · ${s.period}`;
   $("username").textContent = p.name;
@@ -425,8 +423,8 @@ const unlockedStories = [{
   description: "One week before your first day at Eville Middle School.",
   play: pilot,
 }];
-function reflectionHeading(title) {
-  show(title);
+function reflectionHeading(title,app=false) {
+  if(app)handset(title,"app");else show(title);
   const face = document.createElement('canvas');
   face.width = face.height = 128;
   face.setAttribute('aria-hidden','true');
@@ -439,7 +437,7 @@ function reflectionHeading(title) {
 }
 function showSoul() {
   const {name, reflection:q} = s.me;
-  reflectionHeading(`${name}’s Soul`);
+  reflectionHeading(`${name}’s Soul`,true);
   if (q.summary) {
     el('h3',`How ${name} Shows Up to Others`);
     const story = el('div','');
@@ -496,7 +494,7 @@ function askQuestion(fromSoul) {
   }
 }
 function journal() {
-  show(s.me.mode === "AI" ? "While away" : "Notebook");
+  handset(s.me.mode === "AI" ? "While away" : "Notebook","app");
   el("h3", "Story");
   for (const story of unlockedStories) {
     const entry = el("article", "");
@@ -517,7 +515,7 @@ function journal() {
   }
   el("small", `${s.me.soul.goal} · ${s.me.progress} Auto goal actions`);
   if (s.me.pending) {
-    el("p", "Decision: join Lantern Club? Visit Clubs to approve.");
+    el("p", "Decision: join STEAM Punks? Visit Clubs to approve.");
     btn("Decline", () => send("dismiss", {}, journal));
   }
   el(
@@ -545,7 +543,8 @@ function journal() {
       );
   }
 }
-$("bag").onclick = journal;
+$('bag').textContent='Phone';
+$('bag').onclick=phone;
 const keys = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
@@ -647,12 +646,218 @@ setInterval(() => {
   if (s && !busy && !held && !target) send();
 }, 1500);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+const money = (cents) => dollars.format(cents / 100);
+// The handset uses school time and game state, never device data.
+function handset(title,screen){
+  show(title);
+  dialog.dataset.handset=screen;
+  const top=document.createElement('div');top.className='phoneTop';
+  if(screen==='launcher') el('span','EVILLE',top);
+  else btn('All apps',phone,top);
+  el('span','',top).className='speaker';
+  dialog.prepend(top);
+}
+function wallpaper(){
+  const sky=el('canvas','');sky.className='wallpaper';sky.width=144;sky.height=248;
+  const ctx=sky.getContext('2d');
+  function box(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+  const sunset=ctx.createLinearGradient(0,0,0,220);
+  ['#272164','#6952ad','#df7299','#ffa978','#32275e'].forEach((c,i)=>sunset.addColorStop(i/4,c));
+  box(0,0,144,248,sunset);
+  for(let i=0;i<60;i++) box((i*43)%144,(i*i*7)%115,1,1,'#fff6bc88');
+  for(let y=-23;y<=23;y++){
+    const x=Math.round(Math.sqrt(529-y*y));
+    if(y<3 || y%4)box(107-x,144+y,x*2,1,'#ffdf94');
+  }
+  for(let i=0;i<15;i++)box((i*53)%144,112+(i*31)%48,5+i*2,1,'#ffd8bb75');
+  for(let layer=0;layer<3;layer++)for(let x=-3;x<144;x+=11+layer*4){
+    const h=(x*x+layer*7)%25+18, y=188+layer*21-h;
+    const tint=['#854575','#482e68','#201d49'][layer];
+    box(x,y,11+layer*4,100,tint);box(x+2,y-3,6,4,tint);
+    for(let j=3;j<h;j+=5)for(let k=2;k<10;k+=4) if((x+j*k)%3)box(x+k,y+j,2,2,'#ffba7877');
+  }
+}
+function phone(){
+  handset(`${s.me.name}’s phone`,'launcher');wallpaper();
+  el('div',s.time).id='schoolTime';
+  el('div',`Day ${s.day} · ${s.period}`).id='schoolPeriod';
+  const grid=el('div','');grid.className='apps';
+  const b=s.coop.business;
+  function app(name,color,path,open,notify=false){
+    const icon=btn('',open,grid);
+    const art=el('span','',icon);art.style.background=color;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 32 32');
+    const shape=document.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',path);svg.append(shape);art.append(svg);
+    el('div',name,icon);
+    if(notify) art.className='badge';
+  }
+  app('General Co-op','#73e3bf','M16 28V16Q4 17 4 6Q16 6 16 16Q16 3 28 3Q28 16 16 16M7 28H25M6 23H26',()=>coop(),b?.sales&&!b.buyer);
+  app('Clubs','#ffac73','M11 16a5 5 0 1 0 0-10a5 5 0 1 0 0 10M3 27v-3q8-10 16 0v3ZM20 7q9 4 1 9M23 20q6 2 6 7h-5',clubs,s.me.pending);
+  app('Notebook','#ffdc79','M7 4H26V28H7ZM12 4V28M4 10H9M4 16H9M4 22H9M16 11H22M16 16H20',journal);
+  app('Soul','#ff90ae','M16 27L5 16C-3 5 12 0 16 10C20 0 35 5 27 16ZM12 16H20M16 12V20',showSoul);
+  app('Auto','#8fcaff','M4 11H28V26H4ZM16 11V5M14 5H18M10 17V19M22 17V19M13 22H19',()=>$('status').click());
+  app('Schedule','#c7b4ff','M4 7H28V27H4ZM4 13H28M10 4V10M22 4V10M10 18H12M16 18H18M22 18H23M10 22H12M16 22H18',()=>{
+    handset('Schedule','app');
+    s.periods.forEach((p,i)=>el('article',`${8+i}:00 · ${p}${p===s.period?'  ◀':''}`));
+  });
+  const card=btn('',()=>coop());card.className='phoneWidget';
+  el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
+  el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);
+}
+function finance(page,title='General Co-op'){
+  handset(title,'finance');
+  const tabs=document.createElement('div');tabs.className='bankTabs';dialog.append(tabs);
+  for(const label of ['Home','Business','Fund','About']){
+    const item=btn(label,()=>coop(label),tabs);
+    if(label===page)item.setAttribute('aria-current','page');
+  }
+}
+function coop(page='Home') {
+  finance(page);
+  const f=s.coop,b=f.business,live=s.me.mode==='Live'&&f.eligible;
+  function card(label,value){
+    const row=el('div','');row.className='bankRow';el('span',label,row);el('b',value,row);return row;
+  }
+  function action(label,fn){btn(label,fn).className='bankAction'}
+  if(page==='Home'){
+    const account=s.me.account, balance=account?.balance??0;
+    const hero=el('div','');hero.className='cashCard';
+    el('span','School balance',hero);el('div',dollars.format(balance),hero);
+    if(account?.fee){
+      const bar=el('progress','',hero);bar.max=account.fee;bar.value=Math.max(0,account.fee+balance);bar.setAttribute('aria-label','Registration paid');
+      el('span',balance<0?`${dollars.format(-balance)} due · Day ${account.dueDay}`:'Registration paid ✓',hero);
+    }
+    card('Dividends received',money(s.me.dividends||0));
+    if(live) {
+      if(f.member)btn('Manage dividends',()=>{
+        finance('Home','Dividends');
+        el('p','Half of daily lease income goes to enrolled students in equal shares. Leaving stops future payments, not your business or savings.');
+        btn('Leave dividend program',()=>send('optOut',{},coop));
+      });
+      else {el('p','Get a share of daily lease income until age 19. No club required.');action('Enroll for dividends',()=>send('optIn',{},coop))}
+    }
+    if(b?.approved){
+      card(b.name,`${b.owned}% yours`);
+      action(b.sales&&!b.buyer?'New offer · View business':'View business',()=>coop('Business'));
+    }else if(live)btn(b?'Revise your pitch':'Start a business',pitch);
+    el('small','Fictional school dollars only');
+  }else if(page==='Business'){
+    if(!b?.approved){
+      el('h3','Your first venture');
+      el('p','Convince three students to pay for your first batch of supplies. The grant costs you no equity and never has to be paid back.');
+      if(live)action('Pitch a venture',pitch);
+    }else{
+      el('h3',b.name);
+      el('p',`You own ${b.owned}%`+(b.buyer?` · ${b.buyer} owns 10%`:''));
+      card('Startup grant',money(b.grant));card('Units sold',String(b.sales*5));
+      card('Price per unit',dollars.format(b.price));card('Supplies per unit',b.sales?dollars.format(f.products[b.product][2]):'Grant covered');
+      if(b.sold===s.day-1)el('p','Sold out · Come back next school day.');
+      else if(live)action('Sell five units',()=>send('sell',{},()=>coop('Business')));
+      if(live&&b.sales&&!b.buyer)btn('Review offer',()=>{
+        finance('Business','Your first offer');
+        el('p','An outside investor offers $25 for 10%. General Co-op has first refusal. If the fund can match the offer, it buys the stake instead.');
+        el('p','You keep 90% of future profits. This sale is permanent.');
+        btn('Keep 100%',()=>coop('Business'));action('Sell 10% for $25',()=>send('offer',{},()=>coop('Business')));
+      });
+    }
+  }else if(page==='Fund'){
+    el('h3','Community assets');card('Silver reserve',money(f.seed));card('Available cash',money(f.cash));card('Lease rate today',f.rate+'% annual');card('Enrolled students',String(f.members));
+    el('p','Half the daily lease income is shared equally among enrolled students. Rates and returns are simulated.');
+    el('h3','Equity portfolio');el('p',f.holdings.length?f.holdings.map(n=>n+' · 10%').join(', '):'No stakes purchased yet.');
+    btn('Refresh fund',()=>send(undefined,{},()=>coop('Fund')));
+  }else{
+    el('h3','Youth investing in youth');
+    el('p','“Do I have to convince a billionaire?”');
+    el('p','“No. The guy who made Tau is one of our backers. You have to convince other kids.”');
+    el('p','Students aged 11–18 can join without a club. At 19 dividends end, but your savings and business stay yours.');
+    action('Who controls the money?',()=>{
+      finance('About','Two youth-run trusts');
+    el(
+      "p",
+      "Each is an irrevocable, unincorporated common law trust in this story. The management trust runs the program and evaluates proposals. The asset trust holds silver, cash and equity separately to limit exposure to operating risks.",
+    );
+    el(
+      "p",
+      "Only students aged 11–18 make executive decisions. Founders cannot override them. Each board transfers at least one of five administrative seats to 18-year-olds every four years. At 19 they step down. The trust rules protect this handoff.",
+    );
+    el(
+      "small",
+      `Simulation year ${f.elapsed} · One school day per board year. This is fictional governance, not a legal guarantee.`,
+    );
+    for (const t of f.trusts) {
+      el("h3", t.name + " Trust");
+      for (const q of t.seats) el("div", q.name + " · " + q.age);
+    }
+    });
+  }
+  if(!live && ['Home','Business'].includes(page))el('p','Go Live to make decisions. Ages 11–18 only.');
+}
+function pitch() {
+  finance("Business","Make your pitch");
+  const { business: b, products } = s.coop;
+  el(
+    "p",
+    "Choose a product, a customer and a price. Convince all three student reviewers to fund your first batch. You can revise a rejected pitch.",
+  );
+  if (b) {
+    for (const [name, yes, hint] of b.votes)
+      el("article", name + ": " + (yes ? "Yes!" : hint));
+    if (b.votes.every((v) => v[1]))
+      el(
+        "p",
+        "Panel approved, but the fund needs more cash. Try again next school day.",
+      );
+  }
+  function choose(label, options, initial) {
+    const select = el("select", "", el("label", label));
+    options.forEach((text, i) => (el("option", text, select).value = i));
+    select.value = initial ?? 0;
+    return select;
+  }
+  const product = choose(
+    "Product · cost each",
+    products.map(([name, , cost]) => `${name} · $${cost}`),
+    b?.product,
+  );
+  const customer = choose(
+    "Customer",
+    products.map((q) => q[1]),
+    b?.customer,
+  );
+  const price = el("input", "", el("label", "Selling price per item ($1–50)"));
+  price.type = "number";
+  price.value = b?.price ?? 10;
+  btn("Present to panel", () =>
+    send(
+      "pitch",
+      {
+        product: +product.value,
+        customer: +customer.value,
+        price: +price.value,
+      },
+      () => (s.coop.business.approved ? coop("Business") : pitch()),
+    ),
+  ).className = "gold";
+
+}
+
 function clubs() {
-  show("Clubs");
+  handset("Clubs","app");
   if (s.me.mode === "AI") el("p", "Go Live first to make decisions.");
   s.clubs.forEach((c, club) => {
     const row = el("article", "");
     el("h3", `${c.name} · ${c.count} members`, row);
+    el(
+      "p",
+      c.description || "Student-run club. Meet members and start a project.",
+      row,
+    );
+    el(
+      "div",
+      `President: ${c.president?.name ?? "Not elected"} · ${c.npcs} NPCs`,
+      row,
+    );
+    if (club === 2) btn("Meet General Co-op", () => coop(), row);
     el("small", `Shared mosaic • ${c.tiles} tiles`, row);
     const canvas = el("canvas", "", row);
     canvas.width = 240;
@@ -675,75 +880,263 @@ function clubs() {
         btn("Leave", () => send("leave", { club }, clubs), row);
       }
     }
-    if (!club) btn("Election", () => election(), row).className = "gold";
+    btn("Election", () => election(club), row).className = "gold";
   });
   if (s.me.mode === "Live") {
     const name = el("input", "");
     name.placeholder = "New club name";
-    btn("Create & join", () => send("create", { name: name.value }, clubs));
-  }
-}
-function election(rank = []) {
-  const b = s.board;
-  show("Lantern Club");
-  el(
-    "small",
-    `Board year ${b.year} · ${b.seats.filter((q) => q.age === 18).length}/5 youth seats`,
-  );
-  el(
-    "p",
-    "Seat 1 · Rank 18-year-old candidates in preference order. Lowest tally drops; later listed loses ties. One human ballot per youth member.",
-  );
-  if (b.winner !== null) {
-    el("h3", "Elected: " + b.candidates[b.winner].name);
-    b.rounds.forEach((round, i) =>
-      el(
-        "article",
-        "Round " +
-          (i + 1) +
-          " • " +
-          Object.entries(round)
-            .map(([k, v]) => b.candidates[k].name + ": " + v)
-            .join(" / "),
+    const description = el("textarea", "");
+    description.placeholder = "What does your club do?";
+    description.maxLength = 220;
+    btn("Create & join", () =>
+      send(
+        "create",
+        { name: name.value, description: description.value },
+        clubs,
       ),
     );
-  } else {
+  }
+}
+function election(club, rank = []) {
+  const c = s.clubs[club],
+    b = c.race,
+    back = () => election(club);
+  show(c.name);
+  el("h3", `President · Day ${b.year + 1}`);
+  const slate = JSON.stringify(b.candidates.map((q) => q.id));
+  function sameBallot() {
+    const now = s.clubs[club].race;
+    return now.year === b.year &&
+      JSON.stringify(now.candidates.map((q) => q.id)) === slate;
+  }
+  btn("How voting works", () =>
+    tutorial(() => election(club, sameBallot() ? rank : [])),
+  );
+  if (c.president) el("h3", "Elected: " + c.president.name);
+  if (b.winner === null) {
+    el(
+      "p",
+      "Rank your favorites in order. Stop whenever you like. The last-listed candidate loses a tie for fewest votes.",
+    );
+    el(
+      "small",
+      b.close === null
+        ? "First ballot locks nominations. Voting lasts up to 60 seconds or until day end."
+        : `${b.count} ballots · up to ${(b.close - s.tick) * 10}s left`,
+    );
     if (b.voted) el("h3", "Ballot received");
-    if (b.close !== null)
-      el("p", `Closes in ≤ ${(b.close - s.tick) * 10}s · ${b.count} ballots`);
-    else
-      el(
-        "small",
-        "First vote starts a 60s clock or until day end, whichever comes first.",
-      );
-    if (!b.voted && s.clubs[0].joined && s.me.mode === "Live") {
+    else if (c.joined && s.me.mode === "Live") {
+      const args = { club, election: b.year };
+      if (b.close === null && !b.candidates.some((q) => q.id === s.me.id))
+        btn("Run for president", () => send("stand", args, back));
       el(
         "p",
         rank.map((i) => b.candidates[i].name).join(" → ") ||
-          "Choose your first preference",
+          (b.candidates.length
+            ? "Choose your first preference"
+            : "You can be the first candidate."),
       );
-      b.candidates.forEach((c, i) => {
+      b.candidates.forEach((q, i) => {
         if (!rank.includes(i))
-          btn(`${i + 1}. ${c.name}`, () => {
-            if (s.board.year === b.year) election([...rank, i]);
-            else election();
+          btn(`${i + 1}. ${q.name}`, () => {
+            if (!sameBallot()) return back();
+            election(club, [...rank, i]);
           });
       });
       if (rank.length) {
-        btn("Reset", () => election());
-        btn("Submit ranking", () =>
-          send("vote", { club: 0, election: b.year, rank }, () => election()),
-        ).className = "gold";
+        btn("Reset", back);
+        btn("Submit ranking", () => {
+          if (!sameBallot()) return back();
+          send("vote", { ...args, rank, slate }, back);
+        }).className = "gold";
       }
-    }
+    } else el("p", "Join this club and go Live to vote.");
   }
-  btn("Refresh results", () => send(undefined, {}, () => election()));
-  el("h3", "Board");
-  for (const q of b.seats) el("div", q.name + " · " + q.age);
-  el("h3", "School news");
-  for (const e of s.events.slice(0, 8)) el("article", e.type + " · " + e.text);
+  btn("Refresh results", () => send(undefined, {}, back));
+  btn("All clubs", clubs);
+  el("h3", "Election history");
+  if (!c.history.length) el("small", "Finished elections will appear here.");
+  for (const result of c.history) {
+    const row = el(
+      "article",
+      `Day ${result.year + 1} · ${result.candidates[result.winner].name} · ${result.count} ballots`,
+    );
+    el("div", "", row);
+    btn("Watch results", () => results(result, false, back), row);
+    if (result.mine)
+      btn("Follow My Vote", () => results(result, true, back), row).className =
+        "gold";
+  }
 }
-btn("Clubs", clubs, $("tools"));
+// A frame is prepared offscreen. Replace the picture and caption together.
+function reel(title, count, draw, back, { holdLast = false } = {}) {
+  show(title);
+  const frame = el("div", "Loading…");
+  frame.className = "reel";
+  const controls = el("div", "");
+  controls.className = "deck";
+  let i = 0,
+    timer,
+    paused = false,
+    muted = false,
+    generation = 0,
+    audio;
+  const prev = btn("Back", () => step(i - 1, true), controls);
+  const play = btn("Pause", () => {
+    if (holdLast && i === count - 1) return step(0, false);
+    step(i, !paused);
+  }, controls);
+  const next = btn("Next", () => step(i + 1, true), controls);
+  el("div", "", controls);
+  const mute = btn(
+    "Mute",
+    () => {
+      muted = !muted;
+      mute.textContent = muted ? "Unmute" : "Mute";
+    },
+    controls,
+  );
+  btn("Skip", finish, controls);
+  function release() {
+    generation++;
+    clearTimeout(timer);
+    audio?.close();
+    dialog.removeEventListener("close", release);
+  }
+  function finish() {
+    release();
+    back();
+  }
+  dialog.addEventListener("close", release);
+  async function step(index, hold) {
+    clearTimeout(timer);
+    if (index >= count) return finish();
+    const token = ++generation,
+      scene = document.createDocumentFragment();
+    await draw(index, scene);
+    if (token !== generation || !frame.isConnected || !dialog.open) return;
+    frame.replaceChildren(scene);
+    i = index;
+    const atEnd = holdLast && i === count - 1;
+    paused = hold || atEnd;
+    prev.disabled = !i;
+    play.textContent = atEnd ? "Replay" : hold ? "Play" : "Pause";
+    if (!muted && window.AudioContext) {
+      audio ??= new AudioContext();
+      const tone = audio.createOscillator(),
+        gain = audio.createGain();
+      gain.gain.value = 0.025;
+      tone.frequency.value = 330 + i * 30;
+      tone.connect(gain).connect(audio.destination);
+      tone.start();
+      tone.stop(audio.currentTime + 0.085);
+    }
+    if (!paused) timer = setTimeout(() => step(i + 1, false), 7000);
+  }
+  prev.disabled = true;
+  step(0, false);
+}
+function tutorial(back) {
+  const captions = [
+    "Rank favorites once. Here Sylvester is first and Bugs Bunny is second.",
+    "Count first choices. Daffy leads with 38%, but winning takes more than half of active votes.",
+    "Wile E. Coyote has the fewest votes. Each ballot moves to its next remaining choice.",
+    "Sylvester is out. This ballot now counts for Bugs. With no remaining choice a ballot stops counting.",
+    "Road Runner is out. Bugs wins with 54% even though Daffy led at first.",
+  ];
+  reel(
+    "Ranked choice voting",
+    5,
+    async (i, scene) => {
+      const img = new Image();
+      img.alt = `FairVote Illinois · ${i + 1} of 5`;
+      img.src = `/rcv/${20 + i}.png`;
+      try {
+        await img.decode();
+        scene.append(img);
+      } catch {
+        el(
+          "small",
+          `Example ${i + 1} / 5 · local illustration unavailable`,
+          scene,
+        );
+      }
+      el("p", captions[i], scene);
+    },
+    back,
+    { holdLast: true },
+  );
+}
+function results(b, follow, back) {
+  reel(
+    follow ? "Follow My Vote" : "Election results",
+    b.rounds.length,
+    (i, scene) => {
+      const round = b.rounds[i],
+        next = b.rounds[i + 1],
+        last = b.rounds[i - 1];
+      const active = Object.values(round).reduce((a, n) => a + n, 0),
+        need = Math.floor(active / 2) + 1;
+      el("h3", `Round ${i + 1} · ${need} to win`, scene);
+      el(
+        "small",
+        `${active} active · ${b.count - active} exhausted · ${b.count} cast`,
+        scene,
+      );
+      b.candidates.forEach(({ name, look }, k) => {
+        const row = el("div", "", scene);
+        row.className = "tally";
+        const face = el("canvas", "", row);
+        face.width = face.height = 128;
+        portrait(face, look);
+        const col = el("div", "", row),
+          value = round[k],
+          delta = value - last?.[k];
+        el(
+          "div",
+          `${name} · ${value ?? "out"}${delta > 0 ? " (+" + delta + ")" : ""}`,
+          col,
+        );
+        const bar = el("progress", "", col);
+        bar.max = active;
+        bar.value = value ?? 0;
+        if (follow && b.mine[i] === k) row.classList.add("picked");
+      });
+      if (follow) {
+        const current = b.candidates[b.mine[i]],
+          previous = b.candidates[b.mine[i - 1]];
+        const moved =
+          previous && previous !== current
+            ? ` · ${previous.name} was eliminated`
+            : "";
+        el(
+          "p",
+          "Your vote: " +
+            (current?.name ?? "No remaining choice (exhausted)") +
+            moved,
+          scene,
+        );
+      }
+      if (next) {
+        const out = Object.keys(round).find((k) => !(k in next));
+        const tie =
+          Object.values(round).filter((n) => n === round[out]).length > 1;
+        el(
+          "p",
+          `${b.candidates[out].name} is out — ${tie ? "last listed among those tied for fewest votes" : "fewest votes"}. Ballots move to the next remaining choice.`,
+          scene,
+        );
+      } else
+        el(
+          "h3",
+          `${b.candidates[b.winner].name} wins the presidency with ${round[b.winner]} of ${active} active votes.`,
+          scene,
+        );
+    },
+    back,
+  );
+}
+
 $("map").onclick = (e) => {
   stop();
   if (!s || dialog.open) return;

@@ -1,0 +1,169 @@
+// Local adult playtest, no persistent world.
+const { chromium } = require("playwright"),
+  assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+(async () => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  const srv = spawn(process.execPath, ["server.mjs"], {
+    env: {
+      ...process.env,
+      PORT: "4293",
+      SCHOOL_PUBLIC_HOST: "",
+      SCHOOL_PREVIEW: "1",
+      SCHOOL_DB: ":memory:",
+      SCHOOL_INVITE: "test-only",
+    },
+  });
+  try {
+    await Promise.race([
+      require("node:events").once(srv.stdout, "data"),
+      require("node:events")
+        .once(srv, "exit")
+        .then(() => {
+          throw Error("server exited");
+        }),
+    ]);
+    const origin = "http://127.0.0.1:4293";
+    for (const width of [390, 1200]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 820 },
+        hasTouch: true,
+      });
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e));
+      page.setDefaultTimeout(3500);
+      const post = async (data) =>
+        assert.ok(
+          (
+            await page.request.post(origin + "/play", {
+              headers: { origin },
+              data,
+            })
+          ).ok(),
+        );
+      await post({
+        op: "enroll",
+        adult: true,
+        eligibilityVersion: 1,
+        name: "Fern" + width,
+        look: 1,
+        invite: "test-only",
+      });
+      assert.equal((await page.context().cookies())[0].name, "mega_preview");
+      await post({ op: "ackRegistration" });
+      await page.goto(origin);
+      const click = (text) =>
+        page.getByText(text, { exact: true }).first().tap();
+      const shot = (name) =>
+        page.screenshot({ path: `data/screens/${name}-${width}.png` });
+      await click('Phone');
+      await shot('phone');
+      await click('Schedule');
+      await click('All apps');
+      await click('General Co-op');
+      await shot('home');
+      assert.equal(await page.locator('dialog').evaluate(d=>getComputedStyle(d).backgroundColor),'rgb(248, 245, 233)');
+      await click('Fund');await shot('fund');
+      await click('About');await click('Who controls the money?');
+      await page.getByText('Management Trust',{exact:true}).waitFor();
+      await click('Home');
+      await click("Enroll for dividends");
+      await page.getByText('Manage dividends').waitFor();
+      await shot("coop");
+      await click('Business');await click('Pitch a venture');
+      await page.locator("#content input").fill("12");
+      await click("Present to panel");
+      await click("Sell five units");
+      await page.getByText(/Sold out/).waitFor();
+      await shot("venture");
+      await click("Review offer");
+      await click("Sell 10% for $25");
+      await page.getByText(/You own 90%/).waitFor();
+      await page.reload();
+      await click("Phone");
+      await page.getByText("Clubs", { exact: true }).first().tap();
+      await click("Meet General Co-op");await click("Business");
+      await page.getByText(/You own 90%/).waitFor();
+      await click("All apps");
+      await click("Clubs");
+      await shot("clubs");
+      await click("Election");
+      await click("How voting works");
+      for (let i = 20; i <= 24; i++) {
+        await page.waitForSelector(`.reel img[src="/rcv/${i}.png"]`);
+        if (i === 20 || i === 24) await shot("slide" + i);
+        assert(
+          await page
+            .locator("dialog")
+            .evaluate((d) => d.scrollWidth <= d.clientWidth),
+        );
+        if (i === 23) {
+          await click("Play");
+          await page.waitForSelector('.reel img[src="/rcv/24.png"]', {timeout: 10000});
+          await page.waitForTimeout(7400);
+          assert.ok(await page.locator('.reel img[src="/rcv/24.png"]').isVisible());
+          await click("Replay");
+          await page.waitForSelector('.reel img[src="/rcv/20.png"]');
+          for (let n = 21; n <= 24; n++) {
+            await click("Next");
+            await page.waitForSelector(`.reel img[src="/rcv/${n}.png"]`);
+          }
+        } else await click("Next");
+      }
+      await page.getByText("Run for president").waitFor({ state: "detached" });
+      await page.getByText("How voting works", { exact: true }).waitFor();
+      // Mark each poll in the clock so we wait for render, not just delivery.
+      const a = { id: 101, name: "Ada" }, b = { id: 102, name: "Bea" };
+      let revision = 0;
+      await page.evaluate(() => {
+        const fetch = window.fetch;
+        window.votes = 0;
+        window.fetch = async (url, options) => {
+          if (url !== "/play") return fetch(url, options);
+          if (JSON.parse(options.body).op === "vote") window.votes++;
+          const response = await fetch(url, options);
+          if (!window.ballot || !response.ok) return response;
+          const state = await response.json();
+          state.clubs[0].joined = true;
+          state.clubs[0].race = window.ballot.race;
+          state.time = window.ballot.marker;
+          return Response.json(state);
+        };
+      });
+      async function poll(year, candidates) {
+        const marker = `poll-${++revision}`;
+        const race = { year, candidates, winner: null, voted: false, close: null };
+        await page.evaluate(data => { window.ballot = data; }, { race, marker });
+        await page.waitForFunction(m => document.querySelector("#clock").textContent.includes(m), marker);
+      }
+      await poll(1, [a, b]);
+      await click("All clubs");
+      await click("Election");
+      await click("2. Bea");
+      await click("How voting works");
+      await poll(1, [a, b]);
+      await click("Skip");
+      await page.getByText("Bea", { exact: true }).waitFor();
+      const submit = page.getByText("Submit ranking", { exact: true });
+      assert.ok(await submit.isVisible());
+      for (const [year, candidates] of [[1, [b, a]], [2, [b, a]], [2, [b]]]) {
+        await click("How voting works");
+        await poll(year, candidates);
+        await click("Skip");
+        assert.equal(await submit.count(), 0, "changed election must clear ranking");
+        await page.getByText("Choose your first preference").waitFor();
+        await click(candidates.length === 2 ? "2. Ada" : "1. Bea");
+      }
+      await poll(3, [b]);
+      await click("Submit ranking");
+      await page.getByText("Choose your first preference").waitFor();
+      assert.equal(await page.evaluate(() => window.votes), 0);
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log(width, "passed");
+    }
+  } finally {
+    srv.kill();
+    await browser.close();
+  }
+})();
