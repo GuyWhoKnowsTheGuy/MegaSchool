@@ -462,6 +462,11 @@ export function open(path, invite, start = Date.now(), planner = decide) {
 const files = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/rcv/20.png": "rcv/20.png",
+  "/rcv/21.png": "rcv/21.png",
+  "/rcv/22.png": "rcv/22.png",
+  "/rcv/23.png": "rcv/23.png",
+  "/rcv/24.png": "rcv/24.png",
   "/eligibility.js": "eligibility.js",
   "/art.js": "art.js",
   "/pilot.js": "pilot.js",
@@ -532,11 +537,6 @@ if (import.meta.main) {
         (publicHost && req.headers.host === publicHost) ||
         (req.socket.remoteAddress === "127.0.0.1" && ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host)),
       );
-      // Private playtest only: user-supplied PowerPoint exports stay out of public/ and Git.
-      if (!publicHost && req.method==='GET' && /^\/rcv\/2[0-4]\.png$/.test(req.url)) {
-        res.setHeader('Content-Type','image/png');
-        return res.end(readFileSync('data'+req.url));
-      }
       if (req.method === "GET" && req.url === "/intro.json") {
         const shots = readIntro();
         res.setHeader("Content-Type", "application/json");
