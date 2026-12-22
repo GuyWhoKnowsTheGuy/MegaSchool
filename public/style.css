@@ -495,3 +495,16 @@ footer {padding:0 2px env(safe-area-inset-bottom)}
 .family-tabs button {min-height:44px;touch-action:manipulation}
 .family-tabs [aria-current] {background:#9fe8da;color:#241f46}
 .family-reply {padding:12px;background:#231c43;border-left:4px solid #9fe8da;border-radius:8px}
+#bag.family-alert::after {content:' •';color:#9d194b}
+#play:has(#answers:not([hidden])) #incoming {display:none}
+.ring-panel {display:flex;align-items:center;flex-wrap:wrap;gap:4px;background:#193c42;border-radius:12px;padding:6px;margin:6px 0}
+.ring-panel span {flex:1;color:#a4f0d2}
+.ring-panel button:first-of-type {background:#94eac9;color:#202337}
+#family-view button,.ring-panel button {touch-action:manipulation;min-height:44px}
+#family-view article {margin-top:14px}
+.family-chat {max-height:min(30dvh,230px);overflow:auto;background:#221e40;padding:10px;border-radius:14px;margin:10px 0;scrollbar-width:thin}
+.family-chat>div {padding:9px;margin:7px 0;border-radius:11px;max-width:91%;font:500 15px/1.4 system-ui}
+.family-chat .incoming {background:#514780}
+.family-chat .outgoing {background:#22585c;margin-left:auto}
+.family-chat small {font-weight:bold}
+#content .text-choice {width:100%;text-align:left;margin:5px 0;font:600 15px/1.35 system-ui}

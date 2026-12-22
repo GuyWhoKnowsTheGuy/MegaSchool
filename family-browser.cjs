@@ -93,6 +93,34 @@ const { once } = require("node:events");
     await host.getByText("How Mom Shows Up to Others").waitFor();
     await tap("Me");
     await host.getByText("0 of 30 questions answered").waitFor();
+    await host.locator("#close").tap();
+    await tap("Phone");
+    await tap("Family");
+    await tap("Mom");
+    await tap("Call Mom");
+    await tap("It’s been a rough day. Can we talk?");
+    await host.locator(".family-chat .outgoing").last().waitFor();
+    await tap("Hang up");
+    await tap("All conversations");
+    await tap("Family chat");
+    await tap("I’m thinking of pitching a business to General Co-op.");
+    await host
+      .locator(".family-chat .incoming")
+      .nth(1)
+      .waitFor({ timeout: 15000 });
+    await host.screenshot({ path: "data/screens/family-chat.png" });
+    await host.reload();
+    await tap("Phone");
+    await tap("Family");
+    await tap("Family chat");
+    assert.equal(await host.locator(".family-chat .incoming").count(), 2);
+    await tap("All conversations");
+    await tap("Dad");
+    assert.equal(await host.locator(".family-chat .incoming").count(), 0);
+    await host.locator('#family-view .ring-panel').waitFor({timeout:95000});
+    await host.locator("#close").tap();
+    await host.locator("#incoming").getByText("Decline", { exact: true }).tap();
+    await host.getByText(/Voicemail ·/).waitFor();
     assert.deepEqual(errors, []);
     console.log(
       "Family tabs, Later, independent progress, disclosure, persistence and final portrait passed",

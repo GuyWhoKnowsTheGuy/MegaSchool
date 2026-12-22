@@ -26,6 +26,12 @@ Phone → Soul → Me, Mom or Dad. Each parent answers to their own temperament,
 
 Married parents share fictional household finances. Employment, cash, assets, debt and daily bills are generated once, including for returning players. Both parents make daily budgeting decisions; older skipped days beyond 30 use baseline cash flow. Household accounts, private memories and answers stay on the server. You can choose to disclose an outstanding registration balance and ask each parent once. A parent may pay some or all of the balance or suggest challenging it. Their response depends on temperament and cash available after reserving bills. This is not a real payment. `node family-browser.cjs` checks the mobile flow.
 
+## Family calls and messages
+
+Phone → Family opens separate Mom and Dad conversations and a group thread. Pick a message to send it; replies arrive on the next ten-second tick. In-game calls use immediate dialogue, not a microphone. Personal disclosures stay with their recipient unless you ask them to pass along your venture idea. Both parents hear group messages. They remember what you tell them and can follow up later. Asking for space pauses that parent's check-ins for a school day.
+
+Check-ins alternate between parents, starting eight ticks after activation. Answer or decline from the map or Family. Unanswered calls leave a voicemail transcript after three ticks. An active call ends after six idle ticks. The latest 80 family events are kept per household, not shared with other players. These are fictional family conversations, not a messaging service between users.
+
 ## Sharing the adult playtest
 
 The footer share icon opens a locally generated QR code (tap to enlarge), Copy link and native Share where available. Before enrollment this is only a public address; after enrollment it includes a personal invitation. Share privately with adults only. A loopback URL is only usable on that device; use the hosted game to invite someone on a different phone.

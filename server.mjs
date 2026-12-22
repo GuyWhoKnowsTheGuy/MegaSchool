@@ -7,7 +7,7 @@ import { parseIntro } from "./intro.mjs";
 import { reflection, respond, tendencies } from "./reflections.mjs";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { choices, defaults, decide } from "./planner.mjs";
-import { household, advanceHome, familyView, familyAction } from "./family.mjs";
+import { advancePhone, phoneView, phoneAction, household, advanceHome, familyView, familyAction } from "./family.mjs";
 import { manage, cooperative, settle } from "./coop.mjs";
 import { society, advance, summary, organize } from "./society.mjs";
 const random = () => randomBytes(24).toString("hex");
@@ -409,7 +409,10 @@ function command(w, key, a, now) {
   belongings(p);
   household(p,Math.floor(t/48));
   let invitation;
-  if (a.op === 'share' || a.op === 'replaceInvite') {
+  if (['familyText','familyCall','familyPick','familyEnd','familySpeak','familyRead'].includes(a.op)) {
+    check(p.mode==='Live' && (!p.account || p.account.acknowledged),'Go Live after registration first.');
+    phoneAction(p.household,a,t,check);
+  } else if (a.op === 'share' || a.op === 'replaceInvite') {
     if (!p.shareCode || a.op === 'replaceInvite') p.shareCode=random();
     invitation={code:p.shareCode,count:w.players.filter(q=>q.invitedBy===p.id).length};
   } else if (a.op==='parentAnswer' || a.op==='askFee') {
@@ -473,6 +476,8 @@ function command(w, key, a, now) {
   if (!p.account || p.account.acknowledged) {
     me.reflection = reflection(p, now);
     me.family = familyView(home);
+    advancePhone(home,t);
+    me.phone=phoneView(home);
   }
   return {
     key,
@@ -520,9 +525,12 @@ export function open(path, invite, start = Date.now(), planner = decide) {
   function act(key, a, now = Date.now()) {
     const w = load(),
       target = Math.max(w.tick, Math.floor((now - w.start) / 10000));
-    const changed = w.tick !== target || !w.fund || w.players.some(p=>!p.household);
+    const changed = w.tick !== target || !w.fund || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
     const day=Math.floor(target/48);
-    for(const player of w.players)advanceHome(household(player,day),day);
+    for(const player of w.players){
+      advanceHome(household(player,day),day);
+      if(!player.account || player.account.acknowledged)advancePhone(player.household,target);
+    }
     for (const p of w.players)
       if (p.mode === "AI") {
         if (target - w.tick > 96)

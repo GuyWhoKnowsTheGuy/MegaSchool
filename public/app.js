@@ -407,6 +407,7 @@ function render() {
   const p = s.me;
   accountView(p.account);
   updatePartner();
+  syncFamily();
   if($('schoolTime')){
     $('schoolTime').textContent=s.time;
     $('schoolPeriod').textContent=`Day ${s.day} · ${s.period}`;
@@ -906,6 +907,94 @@ function openLocker(){
     }
   }
 }
+function familyNotice(line) {
+  return !!(line && (line.ring || line.call || Object.keys(line.unread).length));
+}
+function callBanner(parent,ring){
+  const row=el('div','',parent);row.className='ring-panel';
+  el('span',`${ring.thread} calling…`,row);
+  for(const answer of [true,false])btn(answer?'Answer':'Decline',()=>{
+    stop();
+    send('familyPick',{id:ring.id,answer},()=>{
+      if(!dialog.open || $('family-view'))familyThread(ring.thread);
+    });
+  },row);
+}
+function syncFamily(){
+  const line=s.me.phone, live=s.me.mode==='Live';
+  $('bag').classList.toggle('family-alert',familyNotice(line));
+  const banner=$('incoming');
+  const ring=live && line?.ring;
+  banner.hidden=!ring;
+  if (banner.dataset.call!==String(ring?.id)){
+    banner.replaceChildren();banner.dataset.call=String(ring?.id);
+    if(ring)callBanner(banner,ring);
+  }
+  if(!dialog.open || !line)return;
+  const icon=$('family-app');
+  if(icon)icon.classList.toggle('badge',familyNotice(line));
+  const view=$('family-view');
+  if(!view || view.dataset.version===lineVersion(line))return;
+  const thread=view.dataset.thread;
+  if(thread)familyThread(thread);else familyInbox();
+}
+function lineVersion(line){
+  return [line.ring?.id,line.call?.id,line.events.at(-1)?.id,s.me.mode].join(':');
+}
+function familyScreen(title,thread=''){
+  handset(title,'app');
+  const view=el('div','');view.id='family-view';view.dataset.thread=thread;
+  view.dataset.version=lineVersion(s.me.phone);
+  return view;
+}
+function familyInbox(){
+  const line=s.me.phone, view=familyScreen('Family');
+  el('small','In-game calls and messages · Only your household',view);
+  if(s.me.mode!=='Live')el('p','Go Live to answer calls or send a message.',view);
+  else if(line.ring)callBanner(view,line.ring);
+  if(line.call)btn(`Return to call · ${line.call.thread}`,()=>familyThread(line.call.thread),view).className='gold';
+  for(const thread of ['Mom','Dad','Family']){
+    const row=el('article','',view);
+    const last=line.events.findLast(e=>e.thread===thread);
+    btn(thread==='Family'?'Family chat':thread,()=>familyThread(thread),row);
+    if(line.unread[thread])el('small',' ● New',row);
+    el('div',last?`${last.sender}: ${last.text}`:'Start a conversation',row);
+  }
+  el('small','Calls use dialogue, not your microphone. A missed call leaves a voicemail transcript.',view);
+}
+function familyThread(thread){
+  const line=s.me.phone, live=s.me.mode==='Live', call=line.call?.thread===thread?line.call:null;
+  const view=familyScreen(thread==='Family'?'Family chat':thread,thread);
+  btn('All conversations',familyInbox,view);
+  if(live && line.ring)callBanner(view,line.ring);
+  function act(op,args={}){
+    if(view.dataset.busy)return;
+    view.dataset.busy='yes';
+    send(op,{thread,...args}).finally(()=>delete view.dataset.busy);
+  }
+  if(call){
+    el('h3',`On a call with ${thread}`,view);
+    if(live)btn('Hang up',()=>act('familyEnd',{id:call.id}),view).className='gold';
+  }else if(live && !line.call && !line.ring && thread!=='Family'){
+    btn('Call '+thread,()=>act('familyCall'),view).className='gold';
+  }
+  const log=el('div','',view);log.className='family-chat';log.setAttribute('role','log');
+  for(const e of line.events.filter(e=>e.thread===thread)){
+    const bubble=el('div','',log);bubble.className=e.sender==='Me'?'outgoing':'incoming';
+    const kind=e.kind==='voicemail'?'Voicemail · ':e.kind==='voice'?'Call · ':'';
+    el('small',`${kind}${e.sender} · Day ${Math.floor(e.tick/48)+1}`,bubble);
+    el('div',e.text,bubble);
+  }
+  if(!log.childElementCount)el('small',thread==='Family'?'Both parents see this conversation.':`Messages here go to ${thread} only.`,log);
+  log.scrollTop=log.scrollHeight;
+  if(!live)return;
+  if(line.unread[thread])send('familyRead',{thread,id:line.unread[thread]});
+  el('small',call?'Say something':'Send a text · Replies arrive in about 10 seconds.',view);
+  for(const [topic,text] of Object.entries(line.messages)){
+    if(topic==='relay' && !line.canRelay.includes(thread))continue;
+    btn(text,()=>act(call?'familySpeak':'familyText',{topic,id:call?.id}),view).className='text-choice';
+  }
+}
 function phone(){
   handset(`${s.me.name}’s phone`,'launcher');wallpaper();
   el('div',s.time).id='schoolTime';
@@ -931,6 +1020,8 @@ function phone(){
   });
   app('Maps','#a6ec87','M3 7L12 4L21 7L29 4V25L21 28L12 25L3 28ZM12 4V25M21 7V28',directory);
   app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
+  app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
+  grid.lastElementChild.firstElementChild.id='family-app';
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
   el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);

@@ -415,3 +415,211 @@ export function familyAction(p, a, check) {
               ][style]);
   return person.reply;
 }
+
+// Calls, texts and voicemail exist only inside the fictional household.
+const messages = {
+  hello: "How’s your day going?",
+  rough: "It’s been a rough day. Can we talk?",
+  venture: "I’m thinking of pitching a business to General Co-op.",
+  relay: "Could you tell the other parent about my business idea?",
+  space: "I need a little space right now.",
+};
+function add(line, tick, thread, sender, kind, text) {
+  const event = { id: ++line.seq, tick, thread, sender, kind, text };
+  line.events.push(event);
+  if (line.events.length > 80) line.events.shift();
+  if (sender !== "Me" && kind !== "voice") line.unread[thread] = event.id;
+  return event.id;
+}
+function remember(person, source, subject, tick) {
+  person.memories.push({ source, subject, tick });
+  if (person.memories.length > 48) person.memories.shift();
+}
+function heard(person, subject) {
+  return person.memories.some((m) => m.subject === subject);
+}
+function response(home, role, topic, tick, thread) {
+  const person = home[role],
+    style = preference(person);
+  if (topic === "relay") {
+    const other = role === "Dad" ? "Mom" : "Dad";
+    remember(home[other], role, "venture", tick);
+    return `I told ${other} you’re thinking about pitching an idea. We can talk about it together.`;
+  }
+  if (topic === "space")
+    return "Okay. I’ll give you some room. Call when you’re ready.";
+  if (topic === "rough")
+    return [
+      "Want me to come meet you at the school entrance?",
+      "Let’s pick one thing we can make a little easier tomorrow.",
+      "I’m listening. Do you want advice, or just company?",
+      "Did someone cross a line? I’ll listen before I get involved.",
+    ][style];
+  if (topic === "venture")
+    return [
+      "Need a hand making a sample for your pitch?",
+      "Try the pitch on me first. Who would buy it?",
+      "Before you sign anything, find out what the investors get.",
+      "Who decides which ideas get funded? You should have a say.",
+    ][style];
+  // Only direct replies may draw on the parent's memories or private rapport.
+  if (thread === role && heard(person, "rough"))
+    return "I’ve been thinking about that rough day you mentioned. How are you doing now?";
+  if (thread === role && heard(person, "venture"))
+    return "Did you decide whether to pitch that idea?";
+  if (thread === role && person.trust > 50)
+    return "I’m glad you checked in. It means a lot that you tell me what’s going on.";
+  return person.job === "Between jobs"
+    ? "Still looking for work. A little encouragement goes a long way."
+    : [
+        "Keeping busy. I’ll make time for you tonight.",
+        "I’m learning something new today, too.",
+        "Just making sure we have what we need for the week.",
+        "Trying to get a fairer schedule at work.",
+      ][style];
+}
+function miss(home, tick, declined = false) {
+  const line = home.line,
+    role = line.ring.thread;
+  add(
+    line,
+    tick,
+    role,
+    role,
+    declined ? "declined" : "missed",
+    declined ? "Call declined" : "Missed call",
+  );
+  add(
+    line,
+    tick,
+    role,
+    role,
+    "voicemail",
+    heard(home[role], "rough")
+      ? "Just checking in about that tough day. Call when you can."
+      : "Hey, it’s me. Nothing urgent. Call me when you have a minute.",
+  );
+  delete line.ring;
+}
+export function advancePhone(home, tick) {
+  const line = (home.line ??= {
+    seq: 0,
+    next: tick + 8,
+    events: [],
+    pending: [],
+    unread: {},
+  });
+  for (const reply of line.pending) {
+    if (reply.tick <= tick)
+      add(line, reply.tick, reply.thread, reply.role, "text", reply.text);
+  }
+  line.pending = line.pending.filter((q) => q.tick > tick);
+  if (line.call && line.call.until <= tick) {
+    add(line, line.call.until, line.call.thread, "Me", "ended", "Call ended");
+    delete line.call;
+  }
+  if (line.ring && line.ring.until <= tick) miss(home, line.ring.until);
+  // Do not flood a returning player with every call since their last session.
+  if (tick >= line.next) {
+    const at = line.next + Math.floor((tick - line.next) / 48) * 48;
+    line.next = at + 48;
+    const thread = roles[Math.floor(at / 48) % 2];
+    if (!line.call && !line.ring && !(home[thread].quietUntil > at)) {
+      line.ring = { id: ++line.seq, thread, until: at + 3 };
+      if (tick >= line.ring.until) miss(home, line.ring.until);
+    }
+  }
+}
+export function phoneView(home) {
+  const { events, ring, call, unread } = home.line;
+  return {
+    events,
+    ring,
+    call,
+    unread,
+    messages,
+    canRelay: roles.filter((role) =>
+      home[role].memories.some(
+        (m) => m.source === "child" && m.subject === "venture",
+      ),
+    ),
+  };
+}
+export function phoneAction(home, a, tick, check) {
+  const line = home.line;
+  let thread = a.thread;
+  if (a.op === "familyRead") {
+    check([...roles, "Family"].includes(thread));
+    if (line.unread[thread] === a.id) delete line.unread[thread];
+    return;
+  }
+  if (a.op === "familyPick" || a.op === "familyCall") {
+    check(!line.call, "Finish your current call first.");
+    if (a.op === "familyPick") {
+      check(
+        line.ring && a.id === line.ring.id && typeof a.answer === "boolean",
+        "That call has ended.",
+      );
+      if (!a.answer) return miss(home, tick, true);
+      thread = line.ring.thread;
+      delete line.ring;
+    } else
+      check(
+        roles.includes(thread) && !line.ring,
+        "Check your incoming call first.",
+      );
+    const incoming = a.op === "familyPick";
+    const id = add(
+      line,
+      tick,
+      thread,
+      incoming ? thread : "Me",
+      "voice",
+      incoming ? "Incoming call answered" : "Outgoing call",
+    );
+    line.call = { thread, id, until: tick + 6 };
+    add(
+      line,
+      tick,
+      thread,
+      thread,
+      "voice",
+      incoming ? "Hey, do you have a minute?" : "Hey! What’s on your mind?",
+    );
+    return;
+  }
+  if (a.op === "familyEnd" || a.op === "familySpeak") {
+    check(line.call && line.call.id === a.id, "That call has ended.");
+    thread = line.call.thread;
+    if (a.op === "familyEnd") {
+      add(line, tick, thread, "Me", "ended", "Call ended");
+      delete line.call;
+      return;
+    }
+    line.call.until = tick + 6;
+  } else check(a.op === "familyText" && [...roles, "Family"].includes(thread));
+  const voice = a.op === "familySpeak",
+    topic = a.topic;
+  check(
+    typeof topic === "string" && Object.hasOwn(messages, topic),
+    "Pick a message.",
+  );
+  if (topic === "relay")
+    check(roles.includes(thread) && phoneView(home).canRelay.includes(thread));
+  const recipients = thread === "Family" ? roles : [thread];
+  check(
+    voice || line.pending.length + recipients.length <= 8,
+    "Wait for a reply first.",
+  );
+  add(line, tick, thread, "Me", voice ? "voice" : "text", messages[topic]);
+  for (const role of recipients) {
+    const person = home[role];
+    if (["rough", "venture"].includes(topic) && !heard(person, topic))
+      person.trust += 2;
+    remember(person, "child", topic, tick);
+    if (topic === "space") person.quietUntil = tick + 48;
+    const text = response(home, role, topic, tick, thread);
+    if (voice) add(line, tick, thread, role, "voice", text);
+    else line.pending.push({ thread, role, text, tick: tick + 1 });
+  }
+}
