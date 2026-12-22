@@ -490,3 +490,80 @@ test('Personal invitations credit successful adult enrollments only, persist and
   const saved=JSON.parse(raw.prepare('SELECT body FROM world').get().body);
   assert.equal(saved.players[1].invitedBy,state.me.id);raw.close();
 });
+
+test('Multiple ventures, student purchases and one paid shift draw from one stock ledger',()=>{
+ const g=open(':memory:',enroll.invite,0);
+ try {
+  const keys=['Fern','Iris','Bee'].map(name=>g.act('',{...enroll,name},0).key);
+  let time=0;
+  const act=(i,op,extra={})=>g.act(keys[i],{op,...extra},time).state;
+  const shirt={product:0,customer:0,price:12};
+  act(0,'pitch',shirt);
+  const second=act(0,'pitch',{product:2,customer:2,price:8});
+  assert.equal(second.coop.ventures.length,2);
+  assert.throws(()=>act(0,'pitch',shirt));
+  assert.throws(()=>act(0,'sell'));
+  assert.throws(()=>act(1,'sell',{venture:0}));
+  act(1,'optIn');time=6*day;
+  const buyer=act(1);assert.ok(buyer.me.account.balance>=12);
+  const item={venture:0,period:6,stock:5};
+  assert.throws(()=>act(0,'buy',item));
+  assert.throws(()=>act(2,'buy',item));
+  const purchase=act(1,'buy',item);
+  assert.equal(purchase.me.locker.items['Team shirts · stall 1'],'bag');
+  assert.equal(purchase.me.account.balance,buyer.me.account.balance-12);
+  assert.equal(purchase.coop.market[0].stock,4);
+  assert.equal(purchase.coop.market[0].votes,undefined);
+  assert.throws(()=>act(1,'buy',item));
+  assert.throws(()=>act(1,'buy',{...item,stock:4}));
+  const shift={...item,stock:4};
+  assert.throws(()=>act(2,'work',shift));
+  act(0,'hire',shift);assert.throws(()=>act(0,'work',shift));
+  assert.throws(()=>act(2,'work',{...shift,period:5}));
+  const worker=act(2,'work',shift);
+  assert.equal(worker.me.account.balance,-190.4);
+  assert.throws(()=>act(2,'work',shift));
+  assert.throws(()=>act(0,'sell',{venture:0}));
+  const owner=act(0);
+  assert.equal(owner.me.account.balance,-149.6);
+  assert.equal(owner.coop.ventures[0].units,5);
+  assert.equal(owner.coop.ventures[1].units,0);
+  assert.equal(owner.coop.ventures[1].stock,5);
+  assert.equal(owner.coop.report.wages,960);
+  assert.equal(owner.coop.report.purchases,1);
+  act(0,'offer',{venture:0});time+=day;
+  const before=act(0);
+  const after=act(0,'sell',{venture:0,period:7,stock:5});
+  assert.equal(after.coop.cash-before.coop.cash,350);
+  assert.equal(after.coop.ventures[0].units,10);
+  assert.equal(after.coop.ventures[1].owned,100);
+ }finally{g.close()}
+});
+test('Member allocations apply on next payout, never retroactively or twice',()=>{
+ const g=open(':memory:',enroll.invite,0);
+ const {key}=g.act('',enroll,0);
+ const vote={op:'allocation',period:0,percent:25};
+ assert.throws(()=>g.act(key,vote,0));g.act(key,{op:'optIn'},0);
+ assert.throws(()=>g.act(key,{...vote,percent:99},0));
+ g.act(key,vote,0);assert.throws(()=>g.act(key,vote,0));
+ const next=g.act(key,{},day).state;
+ assert.equal(next.coop.percent,25);assert.equal(next.me.dividends,Math.floor(25000000*18/36500/4));
+ assert.throws(()=>g.act(key,vote,day));g.close();
+});
+
+test('Existing stalls stay private until the owner chooses to list; preserve sales on upgrade',()=>{
+ const path=db();let g=open(path,'test-only',0);
+ const {key}=g.act('',enroll,0);
+ const peer=g.act('',{...enroll,name:'Bee'},0).key;
+ g.act(key,{op:'pitch',product:0,customer:0,price:12},0);
+ g.close();const raw=new DatabaseSync(path),w=JSON.parse(raw.prepare('SELECT body FROM world').get().body);
+ const [v]=w.fund.ventures;for(const k of ['listed','units','stock','stockDay','id'])delete v[k];
+ v.sales=1;v.sold=0;
+ raw.prepare('UPDATE world SET body=?').run(JSON.stringify(w));raw.close();
+ g=open(path,'test-only',0);
+ assert.equal(g.act(peer,{},0).state.coop.market.length,0);
+ assert.throws(()=>g.act(peer,{op:'listStall',venture:0},0));
+ const b=g.act(key,{op:'listStall',venture:0},0).state.coop.business;
+ assert.equal(b.units,5);assert.equal(b.stock,0);
+ assert.equal(g.act(peer,{},0).state.coop.market.length,1);g.close();
+});

@@ -377,7 +377,8 @@ function greeting(q) {
 }
 function board() {
   if ([3,13,16,17].includes(s.me.room)) return clubs();
-  if ([19,20].includes(s.me.room)) return coop();
+  if (s.me.room===19) return market();
+  if (s.me.room===20) return coop();
   show('Bell schedule');
   s.periods.forEach((p, i) => el('article', `${8 + i}:00 · ${p}`));
 }
@@ -392,7 +393,7 @@ function actions() {
   if (room && x === 8 && y >= 8)
     list.push(['Exit to hall', () => { target = {room,x:8,y:9,exit:'ArrowDown'}; }]);
   if (room && y === 3 && Math.abs(x-8) <= 2)
-    list.push([[3,13,16,17].includes(room) ? 'View clubs' : [19,20].includes(room) ? 'General Co-op' : 'Bell schedule', board]);
+    list.push([[3,13,16,17].includes(room) ? 'View clubs' : room===19?'Student market':room===20 ? 'General Co-op' : 'Bell schedule', board]);
   return list;
 }
 function interact() {
@@ -1034,9 +1035,9 @@ function finance(page,title='General Co-op'){
     if(label===page)item.setAttribute('aria-current','page');
   }
 }
-function coop(page='Home') {
+function coop(page='Home',selected) {
   finance(page);
-  const f=s.coop,b=f.business,live=s.me.mode==='Live'&&f.eligible;
+  const f=s.coop,b=f.ventures.find(v=>v.id===selected)??f.business,live=s.me.mode==='Live'&&f.eligible;
   function card(label,value){
     const row=el('div','');row.className='bankRow';el('span',label,row);el('b',value,row);return row;
   }
@@ -1053,7 +1054,7 @@ function coop(page='Home') {
     if(live) {
       if(f.member)btn('Manage dividends',()=>{
         finance('Home','Dividends');
-        el('p','Half of daily lease income goes to enrolled students in equal shares. Leaving stops future payments, not your business or savings.');
+        el('p',`${f.percent}% of daily lease income goes to enrolled students in equal shares. Leaving stops future payments, not your business or savings.`);
         btn('Leave dividend program',()=>send('optOut',{},coop));
       });
       else {el('p','Get a share of daily lease income until age 19. No club required.');action('Enroll for dividends',()=>send('optIn',{},coop))}
@@ -1064,6 +1065,8 @@ function coop(page='Home') {
     }else if(live)btn(b?'Revise your pitch':'Start a business',pitch);
     el('small','Fictional school dollars only');
   }else if(page==='Business'){
+    btn('Student market',market);
+    for(const other of f.ventures)if(other.id!==b?.id)btn('Manage '+other.name,()=>coop('Business',other.id));
     if(!b?.approved){
       el('h3','Your first venture');
       el('p','Convince three students to pay for your first batch of supplies. The grant costs you no equity and never has to be paid back.');
@@ -1071,20 +1074,36 @@ function coop(page='Home') {
     }else{
       el('h3',b.name);
       el('p',`You own ${b.owned}%`+(b.buyer?` · ${b.buyer} owns 10%`:''));
-      card('Startup grant',money(b.grant));card('Units sold',String(b.sales*5));
-      card('Price per unit',dollars.format(b.price));card('Supplies per unit',b.sales?dollars.format(f.products[b.product][2]):'Grant covered');
-      if(b.sold===s.day-1)el('p','Sold out · Come back next school day.');
-      else if(live)action('Sell five units',()=>send('sell',{},()=>coop('Business')));
+      card('Startup grant',money(b.grant));card('Units sold',String(b.units));
+      card('Price per unit',dollars.format(b.price));card('Supplies per unit',b.units>=5?dollars.format(f.products[b.product][2]):'Grant covered');
+      const refresh=()=>coop('Business',b.id);
+      if(!b.listed && live){
+        el('p','This older stall is private. Listing makes your game name, grant, price and ownership status visible and enables student sales.');
+        btn('List my stall',()=>dispatchSale('listStall',b,refresh));
+      }
+      if(!b.stock)el('p','Sold out · Come back next school day.');
+      else if(live){
+        const wage=f.market.find(v=>v.id===b.id)?.wage;
+        if(b.hiring)el('small','Shift posted');
+        action(b.stock===5?'Sell five units':`Sell ${b.stock} remaining`,()=>dispatchSale('sell',b,refresh));
+        if(b.listed&&!b.hiring)btn('Post a shift',()=>{
+          finance('Business','Hire a student');
+          el('p',`A student can sell your remaining ${b.stock} units today and earn 20% of the margin (${money(wage)} at current stock). The wage falls if stock sells first. Selling out closes the shift.`);
+          btn('Cancel',refresh);btn('Confirm shift',()=>dispatchSale('hire',b,refresh)).className='bankAction';
+        });
+      }
       if(live&&b.sales&&!b.buyer)btn('Review offer',()=>{
         finance('Business','Your first offer');
         el('p','An outside investor offers $25 for 10%. General Co-op has first refusal. If the fund can match the offer, it buys the stake instead.');
         el('p','You keep 90% of future profits. This sale is permanent.');
-        btn('Keep 100%',()=>coop('Business'));action('Sell 10% for $25',()=>send('offer',{},()=>coop('Business')));
+        btn('Keep 100%',refresh);action('Sell 10% for $25',()=>dispatchSale('offer',b,refresh));
       });
     }
+    if(b?.approved && live && f.ventures.length<f.products.length)btn('Pitch another venture',pitch);
   }else if(page==='Fund'){
     el('h3','Community assets');card('Silver reserve',money(f.seed));card('Available cash',money(f.cash));card('Lease rate today',f.rate+'% annual');card('Enrolled students',String(f.members));
-    el('p','Half the daily lease income is shared equally among enrolled students. Rates and returns are simulated.');
+    el('p',`${f.percent}% of daily lease income is shared equally among enrolled students. Rates and returns are simulated.`);
+    btn('Vote on payouts',budget);btn('Market report',report);
     el('h3','Equity portfolio');el('p',f.holdings.length?f.holdings.map(n=>n+' · 10%').join(', '):'No stakes purchased yet.');
     btn('Refresh fund',()=>send(undefined,{},()=>coop('Fund')));
   }else{
@@ -1114,55 +1133,110 @@ function coop(page='Home') {
   }
   if(!live && ['Home','Business'].includes(page))el('p','Go Live to make decisions. Ages 11–18 only.');
 }
-function pitch() {
-  finance("Business","Make your pitch");
-  const { business: b, products } = s.coop;
-  el(
-    "p",
-    "Choose a product, a customer and a price. Convince all three student reviewers to fund your first batch. You can revise a rejected pitch.",
-  );
-  if (b) {
-    for (const [name, yes, hint] of b.votes)
-      el("article", name + ": " + (yes ? "Yes!" : hint));
-    if (b.votes.every((v) => v[1]))
-      el(
-        "p",
-        "Panel approved, but the fund needs more cash. Try again next school day.",
-      );
-  }
-  function choose(label, options, initial) {
-    const select = el("select", "", el("label", label));
-    options.forEach((text, i) => (el("option", text, select).value = i));
-    select.value = initial ?? 0;
-    return select;
-  }
-  const product = choose(
-    "Product · cost each",
-    products.map(([name, , cost]) => `${name} · $${cost}`),
-    b?.product,
-  );
-  const customer = choose(
-    "Customer",
-    products.map((q) => q[1]),
-    b?.customer,
-  );
-  const price = el("input", "", el("label", "Selling price per item ($1–50)"));
-  price.type = "number";
-  price.value = b?.price ?? 10;
-  btn("Present to panel", () =>
-    send(
-      "pitch",
-      {
-        product: +product.value,
-        customer: +customer.value,
-        price: +price.value,
-      },
-      () => (s.coop.business.approved ? coop("Business") : pitch()),
-    ),
-  ).className = "gold";
-
+function dispatchSale(op,v,done){
+  const title=$('dialogTitle');
+  send(op,{venture:v.id,stock:v.stock,period:v.stockDay},()=>{
+    if(dialog.open && title.isConnected)done();
+  });
 }
-
+function market(){
+  finance('Business','Student market');
+  const f=s.coop,live=s.me.mode==='Live' && f.eligible;
+  el('small',`School dollars · ${dollars.format(s.me.account?.balance||0)} available balance`);
+  el('p','Each stall has five units a day. A shift sells all remaining units to simulated customers. The worker earns 20% of the margin before profit sharing.');
+  btn('Refresh stalls',()=>send(undefined,{},market));
+  if(!f.market.length)el('p','No stalls yet. Pitch the first venture in Business.');
+  for(const v of f.market){
+    const row=el('article','');
+    el('h3',`${v.name} · stall ${v.id+1}`,row);
+    el('div',`${v.owner} · ${v.stock} left · $${v.price} each`,row);
+    if(v.mine){btn('Manage stall',()=>coop('Business',v.id),row);continue}
+    if(!live || !v.stock)continue;
+    const order=op=>{
+      finance('Business',op==='buy'?'Review purchase':'Review shift');
+      el('h3',`${v.owner} · ${v.name}`);
+      el('p',op==='buy'?`Spend $${v.price} from your school balance for one item? It goes in your backpack.`:
+        `Sell the last ${v.stock} units and earn ${money(v.wage)} right away?`);
+      btn('Cancel',market);
+      btn(op==='buy'?'Confirm purchase':'Work shift',()=>dispatchSale(op,{...v,stockDay:f.period},market)).className='bankAction';
+    };
+    if(v.purchased)el('small','Already purchased',row);
+    else if(s.me.account?.balance>=v.price)btn('Buy one',()=>order('buy'),row);
+    else el('small','Earn more school dollars to buy one.',row);
+    if(v.hiring)btn('Earn '+money(v.wage),()=>order('work'),row).className='bankAction';
+  }
+}
+function budget(){
+  finance('Fund','Payout vote');
+  const f=s.coop;
+  el('p',`Current allocation: ${f.percent}% of lease income for dividends. The rest stays available for grants and equity.`);
+  el('p','One vote per enrolled student per school day. The middle vote takes effect next day. With an even turnout we average the two middle votes. No votes means no change.');
+  el('small',`${f.voters} votes today`);
+  if(f.vote)el('h3','Your vote: '+f.vote+'%');
+  else if(f.member && s.me.mode==='Live'){
+    for(const percent of [25,50,75])btn(percent+'% to dividends',()=>send('allocation',{period:f.period,percent},budget));
+  }else el('p','Enroll for dividends and go Live to vote.');
+}
+function report(){
+  finance('Fund','The Fourth Estate');
+  const f=s.coop,r=f.report;
+  el('h3','The market desk');
+  el('small','Public figures since the market opened · School dollars');
+  el('p',`${r.purchases} student purchases · ${r.shifts} shifts · ${money(r.wages)} in wages · ${money(r.returns)} returned to the Asset Trust from sales.`);
+  el('h3','Where did grants go?');
+  for(const v of f.market)el('article',`${v.owner} · ${v.name} · ${money(v.grant)} in supplies · ${v.buyer?`10% owned by ${v.buyer}`:'No stake sold'}`);
+  el('p','These are ledger totals, not an independent audit. Private balances and votes are not listed.');
+  btn('Student market',market);
+}
+function panelist(name,text){
+  const row=el('div','');row.className='reviewer';
+  const face=el('canvas','',row);face.width=face.height=128;
+  portrait(face,{Maple:3,Pico:2,Kit:0}[name]);
+  el('div',`${name}: “${text}”`,row);
+}
+function pitch(){
+  const f=s.coop;
+  finance('Business','Pitch night');
+  panelist('Kit','What would you like to sell? Our grant pays for the first five units, not your personal expenses.');
+  for(const [product,[name]] of f.products.entries()){
+    if(f.ventures.some(v=>v.product===product))continue;
+    btn(name,()=>audience(product));
+  }
+  function audience(product){
+    finance('Business','Find your customers');
+    panelist('Maple',`I care about demand. Who will buy your ${f.products[product][0].toLowerCase()}?`);
+    f.products.forEach(([,name],customer)=>btn(name,()=>pricing(product,customer)));
+    btn('Start over',pitch);
+  }
+  function pricing(product,customer){
+    finance('Business','Set your price');
+    const [name,,cost,limit]=f.products[product];
+    el('h3',name+' for '+f.products[customer][1]);
+    panelist('Pico',`Each replacement costs $${cost}. Can you keep going after the grant?`);
+    panelist('Kit',`I represent shoppers. Our budget is $${limit} per item.`);
+    const price=el('input','',el('label','Selling price in whole school dollars'));
+    price.type='number';price.min=1;price.max=50;price.value=f.proposal?.product===product?f.proposal.price:cost+3;
+    btn('Present to panel',event=>{
+      const button=event.currentTarget;button.disabled=true;
+      send('pitch',{product,customer,price:+price.value},()=>{
+        if(!button.isConnected || !dialog.open)return;
+        const v=s.coop.ventures.find(v=>v.product===product)??s.coop.proposal;
+        finance('Business',v.approved?'Grant approved':'Pitch feedback');
+        const praise={Maple:'I can see your audience.',Pico:'Your price covers restocking.',Kit:'That’s within our budget.'};
+        for(const [person,yes,hint] of v.votes)panelist(person,yes?praise[person]:hint);
+        if(v.approved){
+          el('p',`${money(v.grant)} paid directly for supplies. You keep 100%. Your stall, grant and equity status appear in the market report.`);
+          btn('Open my stall',()=>coop('Business',v.id)).className='bankAction';
+        }else{
+          if(v.votes.every(q=>q[1]))el('p','The panel agrees, but the fund needs more cash. Try again later.');
+          btn('Revise your pitch',pitch);
+        }
+      }).finally(()=>button.disabled=false);
+    }).className='bankAction';
+    btn('Start over',pitch);
+    el('small','Approved stalls, grants, ownership status and your game name appear in the market report.');
+  }
+}
 function clubs() {
   handset("Clubs","app");
   if (s.me.mode === "AI") el("p", "Go Live first to make decisions.");
@@ -1179,6 +1253,7 @@ function clubs() {
       `President: ${c.president?.name ?? "Not elected"} · ${c.npcs} NPCs`,
       row,
     );
+    if (club === 1) btn("Market report",report,row);
     if (club === 2) btn("Meet General Co-op", () => coop(), row);
     el("small", `Shared mosaic • ${c.tiles} tiles`, row);
     const canvas = el("canvas", "", row);

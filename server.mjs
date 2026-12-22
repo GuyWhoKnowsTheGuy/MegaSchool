@@ -464,7 +464,7 @@ function command(w, key, a, now) {
     check(p.mode === "Live" && q !== p && near(p, q));
     record(q, t, "Wave", p.name + " waved at you!", "Nearby greeting");
     record(p, t, "Wave", "Waved at " + q.name);
-  } else if (["optIn","optOut","pitch","sell","offer"].includes(a.op)) {
+  } else if (["optIn","optOut","pitch","sell","offer","hire","work","buy","allocation","listStall"].includes(a.op)) {
     manage(w,p,a,check,record);
   } else if (["create", "join", "leave", "project", "stand", "vote"].includes(a.op)) {
     organize(w, p, a, check, record);

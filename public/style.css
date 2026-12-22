@@ -508,3 +508,5 @@ footer {padding:0 2px env(safe-area-inset-bottom)}
 .family-chat .outgoing {background:#22585c;margin-left:auto}
 .family-chat small {font-weight:bold}
 #content .text-choice {width:100%;text-align:left;margin:5px 0;font:600 15px/1.35 system-ui}
+.reviewer {display:flex;gap:10px;align-items:center;background:#e2ebde;border-radius:16px;padding:10px;margin:10px 0}
+.reviewer canvas {width:48px;height:48px;flex:none;border-radius:12px}
