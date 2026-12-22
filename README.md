@@ -20,6 +20,12 @@ Open http://localhost:4173 in Chrome. Use the invite printed in your terminal, a
 3. Tap **Phone** to open General Co-op, Clubs, Notebook, Soul, Auto or Schedule. **All apps** returns to the launcher; × returns to school. Open **Clubs** to explore STEAM Punks, The Fourth Estate and The Side Hustlers or create a club immediately. Join, paint a tile, open **Election**, run before nominations close or rank candidates. Watch **How voting works** before your first vote. Refresh results after a minute and try **Follow My Vote**. Another invited adult can vote in a separate browser profile. Avatars show Live, Auto or Away; untagged classmates are scripted NPCs.
 4. **General Co-op** is independent of clubs. Enroll for dividends or pitch a business. Try team shirts for athletes at $12. Sell a batch, then review an optional equity offer. Earnings offset registration automatically. See **Who controls the money?** for the two trusts.
 
+## School nominations
+
+Phone → Schools is an interest poll for invited adult playtesters, not a directory of verified students. Search submitted names, cities or regions. Live players may propose up to five schools and vote once per account per nomination. No fee, automatic vote, affiliation claim, official endorsement, or campus access. Use public institution details only. Names and places are user-submitted and unverified. Other players see counts and their own vote, not a roster. The private world stores nominator and voter IDs. No operator approval or payment flow is enabled.
+
+Share nomination includes the player's reusable adult invitation plus a school identifier. It opens the nomination after registration or on a signed-in visit. Forward only to invited adults. Replacing the invitation disables future enrollment through that link. The poll is not evidence of identity or attendance.
+
 ## Student market
 
 Phone → General Co-op → Business → Student market. Pitch to Maple (demand), Pico (margin) and Kit (affordability). New funded stalls are listed automatically; older ventures remain private until listed by their owners. Listed game names, prices, grants, equity buyer, stock and shifts are visible to other students. Buy one item per stall with available school dollars; it goes into your backpack. A posted shift pays another student 20% of the remaining batch margin to sell it to simulated buyers. A competing sale changes the quote. Wages are paid before equity splits. No real payments or cash-outs.

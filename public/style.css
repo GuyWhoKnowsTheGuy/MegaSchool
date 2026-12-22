@@ -510,3 +510,7 @@ footer {padding:0 2px env(safe-area-inset-bottom)}
 #content .text-choice {width:100%;text-align:left;margin:5px 0;font:600 15px/1.35 system-ui}
 .reviewer {display:flex;gap:10px;align-items:center;background:#e2ebde;border-radius:16px;padding:10px;margin:10px 0}
 .reviewer canvas {width:48px;height:48px;flex:none;border-radius:12px}
+.nominations article {margin-top:14px;line-height:1.5}
+.nominations button {touch-action:manipulation;min-height:44px}
+.apps:has(button:nth-child(10)){gap:10px 2px;margin:6px auto 12px;padding:12px 0}
+.apps:has(button:nth-child(10)) span{width:clamp(44px,7dvh,51px)}

@@ -352,6 +352,34 @@ function checkName(players, name, self) {
     "Name already taken",
   );
 }
+// Nominations record interest, not affiliation, approval or enrollment.
+function schoolBoard(w,p,a) {
+  check(!p.account || p.account.acknowledged,'Finish registration first.');
+  const list=w.nominations??=[];
+  if(a.op!=='schools')check(p.mode==='Live','Go Live to nominate or vote.');
+  if(a.op==='nominateSchool'){
+    function field(value,max){
+      check(typeof value==='string');
+      const text=value.normalize('NFKC').trim().replace(/ +/g,' ');
+      check(text.length>=2 && text.length<=max && /\p{L}.*\p{L}/u.test(text) &&
+        /^[\p{L}\p{M}0-9 .'’&(),-]+$/u.test(text) && !/\d{5}/.test(text.replace(/\D/g,'')) && !/\p{L}\.\p{L}{2}/u.test(text),
+        'Use only the official school name and location, without links or personal details.');
+      return text;
+    }
+    const name=field(a.name,90),city=field(a.city,55),region=field(a.region,55);
+    const normalized=v=>v.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    check(!list.some(n=>[name,city,region].every((v,i)=>normalized(v)===normalized([n.name,n.city,n.region][i]))),
+      'Already nominated. Search for it to vote.');
+    check(list.filter(n=>n.by===p.id).length<5,'Five nominations per account during this playtest.');
+    list.push({id:list.length+1,name,city,region,by:p.id,voters:[]});
+  }else if(a.op==='schoolVote'){
+    const row=list.find(n=>n.id===a.school);
+    check(row && !row.voters.includes(p.id),'Unknown school or already voted.');
+    row.voters.push(p.id);
+  }
+  return list.map(({id,name,city,region,voters})=>({id,name,city,region,
+    status:'Collecting votes',votes:voters.length,mine:voters.includes(p.id)}));
+}
 function command(w, key, a, now) {
   if (a.op === "enroll") {
     check(a.adult === true, eligibilityWarning);
@@ -408,8 +436,9 @@ function command(w, key, a, now) {
   const t = w.tick;
   belongings(p);
   household(p,Math.floor(t/48));
-  let invitation;
-  if (['familyText','familyCall','familyPick','familyEnd','familySpeak','familyRead'].includes(a.op)) {
+  let invitation, schools;
+  if (['schools','nominateSchool','schoolVote'].includes(a.op)) schools=schoolBoard(w,p,a);
+  else if (['familyText','familyCall','familyPick','familyEnd','familySpeak','familyRead'].includes(a.op)) {
     check(p.mode==='Live' && (!p.account || p.account.acknowledged),'Go Live after registration first.');
     phoneAction(p.household,a,t,check);
   } else if (a.op === 'share' || a.op === 'replaceInvite') {
@@ -483,7 +512,7 @@ function command(w, key, a, now) {
     key,
     state: {
       ...summary(w, p),
-      invitation,
+      invitation, schools,
       coop:cooperative(w,p),
       me,
       rooms,

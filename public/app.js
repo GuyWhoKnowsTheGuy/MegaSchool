@@ -170,7 +170,7 @@ function accountView(account) {
     el("p", "").id = "notice-due";
     el("p", "Your first goal: find a way to pay the registration fee.");
     el("small", "In-game currency only");
-    const ok = btn("OK", () => send("ackRegistration"));
+    const ok = btn("OK", () => send("ackRegistration",{},openNomination));
     ok.className = "gold";
     ok.focus();
   }
@@ -178,6 +178,7 @@ function accountView(account) {
 }
 function welcome() {
   if (s.me.account && !s.me.account.acknowledged) return;
+  if (nominated)return openNomination();
   if (location.hash === "#phone") return phone();
   if (s.me.mode === "AI") journal();
 }
@@ -281,7 +282,12 @@ function profile() {
   btn("Save & start Auto", () => save(true)).className = "gold";
 }
 // Invitation fragments never enter HTTP request paths or referrers.
-let referral = /^#invite=([a-f0-9]{48})$/.exec(location.hash)?.[1];
+const invitationMatch=/^#invite=([a-f0-9]{48})(?:&school=([1-9][0-9]{0,8}))?$/.exec(location.hash);
+let referral=invitationMatch?.[1], nominated=Number(invitationMatch?.[2])||null;
+function openNomination(){
+  if(!nominated)return;
+  const id=nominated;nominated=null;schools(id);
+}
 function dropReferral() {
   if(!referral)return;
   referral=undefined;
@@ -290,6 +296,7 @@ function dropReferral() {
   $('code-row').hidden=false;
   $('invite').disabled=false;
 }
+if(nominated)$('school-hint').textContent='A school nomination will open after registration. Voting is free and optional.';
 if(referral){
   $('invited').hidden=false;
   $('code-row').hidden=true;
@@ -301,17 +308,18 @@ $('share-game').onclick=()=>{
   if(!s)return sharePanel();
   requestInvite('share');
 };
-function requestInvite(op){
+function requestInvite(op,school=null){
   show('Share MegaSchool');
   const wait=el('p','Getting your invitation…');
   send(op,{},()=>{
     if(!dialog.open || !wait.isConnected)return;
-    wait.remove();sharePanel(s.invitation);
+    wait.remove();sharePanel(s.invitation,school);
   });
 }
-async function sharePanel(invitation){
+async function sharePanel(invitation,school){
   const link=new URL('/',location.origin);
-  if(invitation)link.hash='invite='+invitation.code;
+  if(invitation)link.hash='invite='+invitation.code+(school?'&school='+school:'');
+  if(school)el('p','Opens this nomination after registration. Each player decides whether to vote.');
   const url=link.href;
   el('small',invitation?'Invite adults you trust. Anyone with this link can enroll.':'Public link · An adult invitation is still required.');
   if(['localhost','127.0.0.1'].includes(location.hostname))el('p','Local preview: this address only works on this computer.');
@@ -335,8 +343,8 @@ async function sharePanel(invitation){
     btn('Replace link',()=>{
       show('Replace invitation?');
       el('p','Previously shared links and QR codes will stop working. Existing players keep access.');
-      btn('Cancel',()=>requestInvite('share'));
-      btn('Disable old link',()=>requestInvite('replaceInvite'));
+      btn('Cancel',()=>requestInvite('share',school));
+      btn('Disable old link',()=>requestInvite('replaceInvite',school));
     });
   }
   try {
@@ -996,6 +1004,65 @@ function familyThread(thread){
     btn(text,()=>act(call?'familySpeak':'familyText',{topic,id:call?.id}),view).className='text-choice';
   }
 }
+function schools(selected=null){
+  handset('Schools','app');
+  const wait=el('p','Loading nominations…');
+  send('schools',{},()=>{
+    if(wait.isConnected && dialog.open)schoolList(s.schools,selected);
+  });
+}
+function schoolList(rows,selected){
+  handset('Schools','app');
+  el('small','Free interest poll · Not enrollment or proof of attendance. No school has authorized a virtual campus here.');
+  const live=s.me.mode==='Live';
+  if(live)btn('Nominate a school',nominateSchool).className='gold';
+  else el('p','Go Live to nominate or vote.');
+  btn('Refresh votes',()=>schools(selected));
+  const input=el('input','');input.type='search';input.placeholder='School, city or region';input.setAttribute('aria-label','Search nominations');
+  const results=el('div','');results.className='nominations';
+  const sorted=[...rows].sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)||b.votes-a.votes||a.name.localeCompare(b.name));
+  if(selected && !rows.some(row=>row.id===selected))el('p','This nomination is not available.');
+  function renderList(){
+    results.replaceChildren();
+    const query=input.value.trim().toLowerCase();
+    for(const row of sorted){
+      if(![row.name,row.city,row.region].join(' ').toLowerCase().includes(query))continue;
+      const entry=el('article','',results);
+      if(row.id===selected)el('small','Selected nomination',entry);
+      el('h3',row.name,entry);
+      el('div',`${row.city}, ${row.region}`,entry);
+      el('small',`${row.votes} vote${row.votes===1?'':'s'} · ${row.status}`,entry);
+      el('div','',entry);
+      if(row.mine)el('b','Voted',entry);
+      else if(live)btn('Vote for this school',event=>{
+        const button=event.currentTarget;button.disabled=true;
+        send('schoolVote',{school:row.id},()=>{
+          if(button.isConnected && dialog.open)schoolList(s.schools,row.id);
+        }).finally(()=>button.disabled=false);
+      },entry);
+      btn('Share nomination',()=>requestInvite('share',row.id),entry);
+    }
+    if(!results.childElementCount)el('p',query?'No matching nominations.':'No schools nominated yet.',results);
+  }
+  input.oninput=renderList;renderList();
+  el('small','One vote per account per school. Votes are counted separately from nominations. Player IDs are retained privately for counting.');
+}
+function nominateSchool(){
+  handset('Nominate a school','app');
+  el('p','Other playtesters will see these three fields. Use public school details only. No personal information.');
+  const values={};
+  for(const [key,label] of [['name','Official school name'],['city','City or town'],['region','State or region']]){
+    const input=el('input','',el('label',label));input.maxLength=key==='name'?90:55;input.autocomplete='off';values[key]=input;
+  }
+  el('small','Five nominations per account. Nominating does not cast a vote.');
+  btn('Submit nomination',event=>{
+    const button=event.currentTarget;button.disabled=true;
+    send('nominateSchool',Object.fromEntries(Object.entries(values).map(([k,v])=>[k,v.value])),()=>{
+      if(button.isConnected && dialog.open)schoolList(s.schools,s.schools.at(-1).id);
+    }).finally(()=>button.disabled=false);
+  }).className='gold';
+  btn('Back to search',()=>schools());
+}
 function phone(){
   handset(`${s.me.name}’s phone`,'launcher');wallpaper();
   el('div',s.time).id='schoolTime';
@@ -1023,6 +1090,7 @@ function phone(){
   app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
   app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
   grid.lastElementChild.firstElementChild.id='family-app';
+  app('Schools','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
   el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);

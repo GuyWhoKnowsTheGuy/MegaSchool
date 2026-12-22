@@ -567,3 +567,24 @@ test('Existing stalls stay private until the owner chooses to list; preserve sal
  assert.equal(b.units,5);assert.equal(b.stock,0);
  assert.equal(g.act(peer,{},0).state.coop.market.length,1);g.close();
 });
+
+test('Free school nominations: distinct cities, no implicit vote, no permission claim or voter list',()=>{
+ const path=db();let g=open(path,'test-only',0);
+ const {key}=g.act('',enroll,0), other=g.act('',{...enroll,name:'Bee'},0).key;
+ const proposal={op:'nominateSchool',name:'North Star High School',city:'Evanston',region:'Illinois',status:'Approved',votes:999};
+ const act=(a,k=key)=>g.act(k,a,0).state;
+ assert.throws(()=>act(proposal));assert.throws(()=>act(proposal,''));
+ const initial=act({op:'ackRegistration'});act({op:'ackRegistration'},other);
+ for(const name of ['<script>', 'a@b.com','5551234567','   ','A'.repeat(101)])assert.throws(()=>act({...proposal,name}));
+ const first=act(proposal).schools[0];assert.equal(first.votes,0);assert.equal(first.status,'Collecting votes');
+ assert.throws(()=>act({...proposal,name:' NORTH  STAR high school. '},other));
+ assert.equal(act({...proposal,city:'Chicago'},other).schools.length,2);
+ const vote={op:'schoolVote',school:first.id,player:2};
+ assert.throws(()=>act({...vote,school:'1'}));assert.throws(()=>act({...vote,school:999}));
+ assert.equal(act(vote).schools[0].mine,true);assert.throws(()=>act(vote));
+ const peer=act({op:'schools'},other).schools[0];assert.equal(peer.votes,1);assert.equal(peer.mine,false);
+ assert.deepEqual(Object.keys(peer).sort(),['city','id','mine','name','region','status','votes']);
+ assert.equal(act(vote,other).schools[0].votes,2);g.close();g=open(path,'test-only',0);
+ const after=act({op:'schools'});assert.equal(after.schools[0].votes,2);assert.deepEqual(after.me.account,initial.me.account);
+ assert.throws(()=>act(vote));assert.throws(()=>act({op:'approveSchool',school:first.id}));g.close();
+});
