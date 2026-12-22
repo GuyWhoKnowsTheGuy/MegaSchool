@@ -107,8 +107,9 @@ function windowPane(x) {
   r(x, 33, 44, 2, paper);
   box(x - 2, 51, 48, 4, paper);
 }
-function locker(x, i) {
-  box(x, 17, 16, 49, i % 2 ? "#427eae" : "#529cc0");
+function locker(x, i, era) {
+  const paint={paper:'#977441',flip:'#39856e',modern:'#366697'}[era];
+  box(x, 17, 16, 49, paint || (i % 2 ? "#427eae" : "#529cc0"));
   r(x + 2, 19, 12, 2, "#90deeb");
   for (let j = 0; j < 3; j++) r(x + 5, 23 + 3 * j, 7, 1, ink);
   r(x + 11, 38, 3, 6, ink);
@@ -123,6 +124,8 @@ const headlines = ['','✦ SUNRISE ✦','NOODLE DAY','★ VOTE ★','BEAN LAB',
   'STEAM PUNKS','SOUND CHECK','DEBATE NIGHT','THE FOURTH ESTATE',
   'CLUB FAIR','SUPPLIES','STUDENT STALLS','THE SIDE HUSTLERS'];
 function hall(room, rooms, layout, doors) {
+  const era=layout.era;
+  const hue={paper:'#89522f',flip:'#206348',modern:'#213e6a'}[era];
   if (!room) {
     layout.wings.forEach((name,i)=>{
       const left=(layout.min+i*16)*24;
@@ -130,7 +133,15 @@ function hall(room, rooms, layout, doors) {
       r(left,0,width,72,['#85d5bc','#a6cced','#ffc278','#dab4e9','#ffbc8d'][i]);
       r(left,0,width,5,ink);
       r(left,46,width,26,themes[i]);r(left,66,width,6,ink);
-      r(left,130,width,55,ink);r(left,133,width,49,themes[i]);
+      r(left,130,width,55,ink);r(left,133,width,49,hue||themes[i]);
+      if(era){
+        for(let x=left;x<left+width;x+=24){
+          r(x,0,24,66,era==='flip'?'#aa6044':'#884b3f');
+          for(let y=0;y<66;y+=6){r(x,y,24,1,'#d99976');r(x+y%12,y,1,6,'#d99976')}
+          if(era==='paper'){r(x,135,2,45,'#d28e55');r(x,142,24,1,gold)}
+        }
+        box(left+22,209,76,17,hue);label(layout.school,left+60,221,paper,10);
+      }
       for(const y of [136,177])r(left,y,width,2,gold);
       for(let x=left+12;x<left+width;x+=24)r(x-2,155,4,4,'#ffffff44');
       box(left+123,208,138,19,ink);label(name.toUpperCase(),left+192,221,paper,10);
@@ -148,15 +159,22 @@ function hall(room, rooms, layout, doors) {
   if (!room) {
     for (let i = 0; i < doors.length; i++) {
       const x = doors[i]*24+12;
-      locker(x - 42, i);
-      locker(x + 24, i + 1);
-      locker(x + 40, i);
-      box(x - 20, 18, 40, 55, "#945047");
+      locker(x - 42, i,era);
+      locker(x + 24, i + 1,era);
+      locker(x + 40, i,era);
+      if(layout.school==='ETHS'){
+        // Stylized stepped stone surrounds, not a building survey.
+        for(const side of [-1,1]){
+          for(let y=18;y<72;y+=9)box(x+side*22-3,y,7,9,'#e6c796');
+          for(let k=0;k<3;k++)r(x+side*(22-5*k)-4,15-4*k,9,6,'#f4d9a6');
+        }
+      }
+      box(x - 20, 18, 40, 55, hue||"#945047");
       box(x - 15, 22, 30, 50, "#482f4b");
       r(x - 13, 25, 26, 16, "#83dbdf");
       r(x - 12, 25, 4, 16, paper);
       r(x + 9, 49, 4, 3, gold);
-      box(x - 25, 5, 50, 14, [gold, "#86e7c4", "#ff9683", "#b2bafa"][i%4]);
+      box(x - 25, 5, 50, 14, era ? (era==="modern"?"#fc984a":paper) : [gold, "#86e7c4", "#ff9683", "#b2bafa"][i%4]);
       label(layout.signs[i], x, 15);
       r(x - 18, 72, 36, 6, "#c47754");
       label("▲", x, 78, paper);
@@ -169,7 +187,8 @@ function hall(room, rooms, layout, doors) {
     box(137, 10, 134, 49, room>4 ? themes[Math.floor((doors[room-1]+32)/16)] : "#226465");
     label(rooms[room], 204, 29, paper, 12);
     label(
-      headlines[room],
+      era && room===10 ? 'GRADE '+layout.grade : era && room===6 ? layout.school :
+      era==='paper' && room===12 ? 'TYPE POOL' : era==='flip' && room===12 ? 'DIAL UP' : headlines[room],
       204,
       45,
       gold,
@@ -181,7 +200,7 @@ function hall(room, rooms, layout, doors) {
       for (const y of [120, 192]) {
         r(x + 4, y + 12, 90, 13, "#85534866");
         box(x, y, 96, 22, "#b55746");
-        if (room > 4) { fixture(room,x,y); continue; }
+        if (room > 4) { fixture(room,x,y,era); continue; }
         box(x, y - 3, 96, 19, room === 2 ? "#75bfbc" : "#f29651");
         r(x + 2, y, 92, 2, "#ffe09d");
         for (let i = 0; i < 3; i++) {
@@ -195,7 +214,7 @@ function hall(room, rooms, layout, doors) {
     label("▼ HALL", 204, 236, gold);
   }
 }
-function fixture(room,x,y) {
+function fixture(room,x,y,era) {
   // Keep furniture aligned with the server's four blocked footprints.
   box(x,y-3,96,21,['#82d6cd','#f89568','#9298e7','#f0cc80'][room%4]);
   if(room===15){
@@ -208,8 +227,11 @@ function fixture(room,x,y) {
     else if(room===6){box(u,y-10,18,26,teal);r(u+5,y-6,8,2,ink);r(u+12,y+2,2,5,gold)}
     else if(room===9 || room===18){
       for(let j=0;j<4;j++)box(u+j*5,y-4+(i+j)%5,5,18,[pink,teal,gold,paper][(j+i)%4]);
+    }else if([12,16,20].includes(room)&&era==='paper'){
+      box(u+3,y-9,13,16,paper);r(u+5,y-6,9,1,ink);r(u+5,y-3,6,1,ink);
+      box(u,y+1,19,13,teal);for(let j=0;j<4;j++)r(u+3+j*4,y+5,2,3,ink);r(u+5,y+10,10,1,paper);
     }else if([12,16,20].includes(room)){
-      box(u,y-9,18,16,ink);r(u+2,y-7,14,11,teal);r(u+4,y-5,9,2,paper);r(u+3,y+9,12,4,ink);
+      box(u,y-9,18,16,era==="flip"?paper:ink);r(u+2,y-7,14,11,teal);r(u+4,y-5,9,2,paper);r(u+3,y+9,12,4,ink);
     }else if(room===14){
       for(let j=0;j<5;j++){box(u+j*4,y,5,13,paper);if(j!==2)r(u+2+j*4,y,2,7,ink)}
     }else if(room===17 || room===19){
@@ -232,7 +254,8 @@ export function paint(canvas, s, now, target, partner, offset=0) {
     for (let j = 3; j < 10; j++) {
       let x = i * 24,
         y = j * 24;
-      r(x, y, 24, 24, (i + j) % 2 ? "#ffd99a" : "#ffe6b5");
+      const floors={paper:['#dfc184','#e4ce9e'],flip:['#afcec3','#e4e8cd'],modern:['#b8cbe1','#ece0c9']};
+      r(x,y,24,24,(floors[s.hall.era]||['#ffe6b5','#ffd99a'])[(i+j)&1]);
       r(x, y, 24, 1, "#ebbc86");
       r(x, y, 1, 24, "#ebbc86");
       r(x + 3, y + 3, 6, 1, paper);

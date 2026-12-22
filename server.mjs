@@ -1,10 +1,11 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
+import { campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
 import { parseIntro } from "./intro.mjs";
-import { reflection, respond, tendencies } from "./reflections.mjs";
+import { reflection, respond, tendencies, compareSouls } from "./reflections.mjs";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { choices, defaults, decide } from "./planner.mjs";
 import { advancePhone, phoneView, phoneAction, household, advanceHome, familyView, familyAction } from "./family.mjs";
@@ -47,7 +48,13 @@ function clock(t) {
 }
 // Keep original room IDs and tile coordinates stable for existing saves.
 const doors = [0,-32,-16,16,32].flatMap(start => [2,6,10,14].map(x => start+x));
-function move(p, dx, dy) {
+// Fictional stage plans: room identities stay stable; door order varies per campus.
+const plans={paper:[3,1,2,0],flip:[1,0,3,2],modern:[2,3,0,1]};
+function plan(info){
+  if(!info)return doors;
+  return doors.map((_,i)=>doors[i-i%4+plans[info.era][i%4]]);
+}
+function move(p, dx, dy, entrances=doors) {
   check(
     Number.isInteger(dx) &&
       Number.isInteger(dy) &&
@@ -55,17 +62,17 @@ function move(p, dx, dy) {
   );
   let x = p.x + dx,
     y = p.y + dy;
-  if (y === 2 && p.room === 0 && doors.includes(x))
-    Object.assign(p, { room: doors.indexOf(x) + 1, x: 8, y: 8 });
+  if (y === 2 && p.room === 0 && entrances.includes(x))
+    Object.assign(p, { room: entrances.indexOf(x) + 1, x: 8, y: 8 });
   else if (y === 10 && p.room && x === 8)
-    Object.assign(p, { x: doors[p.room - 1], room: 0, y: 3 });
+    Object.assign(p, { x: entrances[p.room - 1], room: 0, y: 3 });
   else if (x >= (p.room ? 0 : hall.min) && x <= (p.room ? 16 : hall.max) && y >= 3 && y <= 9 && !blocked(p.room, x, y))
     Object.assign(p, { x, y });
 }
 const blocked = (room, x, y) =>
   room && [5, 8].includes(y) && ((x >= 2 && x <= 5) || (x >= 11 && x <= 14));
-function travel(p,dx,dy) {
-  move(p,dx,dy);
+function travel(p,dx,dy,info) {
+  move(p,dx,dy,plan(info));
   if (p.room) {
     p.visited ??= [];
     if (!p.visited.includes(p.room)) p.visited.push(p.room);
@@ -155,16 +162,32 @@ const students = [
   ["Mint",19,8,6,"Can you help me set prices for the student market?","made price tags","Our stall is ready."],
   ["Lark",20,8,4,"The Side Hustlers are rehearsing pitches. Can you be our audience?","reviewed a pitch","Next stop: General Co-op!"],
 ];
-function npcs(t) {
+function eraRooms(info){
+  const names=[...rooms];names[0]=info.wings[2];
+  if(info.era==='paper'){
+    names[12]='Typing room';names[13]='Workshop';names[16]='Press room';names[20]='Trade club';
+  }else if(info.era==='flip'){
+    names[9]='Media center';names[13]='Industrial arts';names[16]='Yearbook room';
+  }else{names[12]='Digital lab';names[16]='Media studio'}
+  return names;
+}
+function eraSigns(info){
+  const signs=[...hall.signs];
+  if(info.era==='paper'){signs[11]='TYPE';signs[12]='SHOP';signs[19]='TRADE'}
+  if(info.era==='flip'){signs[8]='MEDIA';signs[15]='ANNUAL'}
+  return signs;
+}
+function npcs(t,info) {
   return students.map(([name, room, x, y, line, task, thanks], i) => ({
     name,
     id: name,
     room: name === "Maple" ? [0, 1, 2, 3, 4, 0][Math.floor(t / 8) % 6] : room,
     x: x + (i === 0 ? -1 : 1) * (Math.floor(t / 2 + i) % 2),
     y,
-    line,
-    task,
-    thanks,
+    line:info && i===0?({paper:'The mimeograph jammed. Help me run off the school paper?',flip:'My mix CD skips. Help me test it before the dance?',modern:'This clip might be edited. Can you check the original with me?'})[info.era]:
+      info?.era==='paper'&&name==='Byte'?'Help me type the club directory?': line,
+    task:info&&i===0?'helped with a class project':info?.era==='paper'&&name==='Byte'?'typed the directory':task,
+    thanks:info&&i===0?'We got it done together!':info?.era==='paper'&&name==='Byte'?'No typos!':thanks,
     mode: "NPC",
     look: (i + 2) % 4,
   }));
@@ -191,7 +214,7 @@ function useLocker(p,a) {
   else if (['Mint','Blue','Coral','Plum'].includes(a.theme)) box.theme=a.theme;
   else {
     check(typeof a.item==='string' && Object.hasOwn(box.items,a.item) && box.items[a.item]===a.from, 'Check your inventory.');
-    check(['bag','door','shelf'].includes(a.to) && a.from!==a.to && (a.to!=='door' || ['Class photo','Star sticker','Eville pennant'].includes(a.item)));
+    check(['bag','door','shelf'].includes(a.to) && a.from!==a.to && (a.to!=='door' || ['Class photo','Star sticker','Eville pennant','School pennant'].includes(a.item)));
     box.items[a.item]=a.to;
   }
 }
@@ -247,7 +270,8 @@ function validateSoul(input) {
   return s;
 }
 // Breadth-first traversal uses exactly the same doors and obstacles as live play.
-function route(p, q, avoid) {
+function route(p, q, avoid, info) {
+  const entrances=plan(info);
   const todo = [{ x: p.x, y: p.y, room: p.room }],
     seen = new Set();
   for (const u of todo) {
@@ -262,14 +286,14 @@ function route(p, q, avoid) {
       [0, -1],
     ]) {
       const v = { ...u, first: u.first || dir };
-      move(v, ...dir);
+      move(v, ...dir, entrances);
       // Side rooms have a single exit. No route needs an unrelated room.
       if (v.room && v.room !== p.room && v.room !== q.room) continue;
       if (v.room !== avoid || u.room === avoid) todo.push(v);
     }
   }
 }
-function autonomous(p, t, planner) {
+function autonomous(p, t, planner, info) {
   const s = p.soul,
     day = clock(t).day,
     avoid = choices.avoid.indexOf(s.avoid) - 1;
@@ -287,7 +311,7 @@ function autonomous(p, t, planner) {
     }
   }
   const options = [];
-  for (const q of npcs(t)) {
+  for (const q of npcs(t,info)) {
     if (
       q.room === avoid ||
       (!s.walk && !near(p, q)) ||
@@ -328,16 +352,17 @@ function autonomous(p, t, planner) {
   } catch {}
   const option = options.find((o) => o.key === pick?.key) || decide(input);
   p.destination = option.key;
-  const q = npcs(t).find((n) => n.id === option.id),
+  const q = npcs(t,info).find((n) => n.id === option.id),
     why = decide({ ...input, options: [option] }).why;
   if (!near(p, q)) {
-    const dir = s.walk && route(p, q, avoid);
-    if (dir) travel(p, ...dir);
+    const dir = s.walk && route(p, q, avoid, info);
+    if (dir) travel(p, ...dir, info);
     return;
   }
   if (option.op === "visit")
-    record(p, t, "Visit", "Explored " + rooms[q.room] + " near " + q.name, why);
+    record(p, t, "Visit", "Explored " + (info?eraRooms(info):rooms)[q.room] + " near " + q.name, why);
   else meet(p, q, t, option.op, why);
+  if(info && option.op==='help')p.termHelp=true;
   p.done[option.key] = day;
   if ({ help: "Help", talk: "Connect", visit: "Explore" }[option.op] === s.goal)
     p.progress++;
@@ -380,7 +405,7 @@ function schoolBoard(w,p,a) {
   return list.map(({id,name,city,region,voters})=>({id,name,city,region,
     status:'Collecting votes',votes:voters.length,mine:voters.includes(p.id)}));
 }
-function command(w, key, a, now) {
+function command(w, key, a, now, root, info, account, extra) {
   if (a.op === "enroll") {
     check(a.adult === true, eligibilityWarning);
     check(
@@ -434,16 +459,25 @@ function command(w, key, a, now) {
   const p = w.players.find((q) => q.auth === hash(key));
   check(p, "Invite needed");
   const t = w.tick;
+  const identity=account || p;
+  if (info && info.era==='paper') {
+    check(a.op!=='familyText' || (a.thread!=='Family' && !p.room && p.x===p.locker.x && p.y===3),'Send individual letters at your locker.');
+    check(a.op!=='familyCall' || p.room===3,'Use the office landline.');
+    check(!['familyPick','familySpeak'].includes(a.op)||p.room===3,'Visit the office to use the landline.');
+  }
   belongings(p);
   household(p,Math.floor(t/48));
   let invitation, schools;
-  if (['schools','nominateSchool','schoolVote'].includes(a.op)) schools=schoolBoard(w,p,a);
+  if (a.op==='advanceGrade'){
+    check(info);promote(info,p,t,check);
+    record(p,t,'Yearbook',p.graduated?`Graduated · Class of ${info.start+4}`:`Started grade ${p.grade}`);
+  } else if (['schools','nominateSchool','schoolVote'].includes(a.op)) schools=schoolBoard(root,identity,a);
   else if (['familyText','familyCall','familyPick','familyEnd','familySpeak','familyRead'].includes(a.op)) {
     check(p.mode==='Live' && (!p.account || p.account.acknowledged),'Go Live after registration first.');
     phoneAction(p.household,a,t,check);
   } else if (a.op === 'share' || a.op === 'replaceInvite') {
-    if (!p.shareCode || a.op === 'replaceInvite') p.shareCode=random();
-    invitation={code:p.shareCode,count:w.players.filter(q=>q.invitedBy===p.id).length};
+    if (!identity.shareCode || a.op === 'replaceInvite') identity.shareCode=random();
+    invitation={code:identity.shareCode,count:root.players.filter(q=>q.invitedBy===identity.id).length};
   } else if (a.op==='parentAnswer' || a.op==='askFee') {
     const reply=familyAction(p,a,check);
     if(reply)record(p,t,'Family',`${a.parent}: ${reply}`,'You shared the registration balance');
@@ -460,14 +494,14 @@ function command(w, key, a, now) {
   } else if (a.op === "move") {
     check(p.mode === "Live");
     if (now - (p.last ?? -500) >= 65) {
-      travel(p, a.dx, a.dy);
+      travel(p, a.dx, a.dy, info);
       p.last = now;
     }
   } else if (["talk", "help"].includes(a.op)) {
     check(p.mode === "Live");
     meet(
       p,
-      npcs(t).find((q) => q.id === a.id),
+      npcs(t,info).find((q) => q.id === a.id),
       t,
       a.op,
     );
@@ -498,12 +532,14 @@ function command(w, key, a, now) {
   } else if (["create", "join", "leave", "project", "stand", "vote"].includes(a.op)) {
     organize(w, p, a, check, record);
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
+  if (info && a.op==='help')p.termHelp=true;
   w.online.set(p.id, now);
-  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, ...me } = p;
+  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, ...me } = p;
   // Older saves can still contain the retired Auto style. Never offer it as an instruction.
   me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
   if (!p.account || p.account.acknowledged) {
     me.reflection = reflection(p, now);
+    me.comparison=compareSouls(p.name,identity.answers,root.registry?.history[identity.id]?.answers);
     me.family = familyView(home);
     advancePhone(home,t);
     me.phone=phoneView(home);
@@ -512,17 +548,19 @@ function command(w, key, a, now) {
     key,
     state: {
       ...summary(w, p),
+      ...extra,
+      campus: info ? campusView(info,p,t) : undefined,
       invitation, schools,
       coop:cooperative(w,p),
       me,
-      rooms,
-      doors,
-      hall,
+      rooms: info ? eraRooms(info) : rooms,
+      doors:plan(info),
+      hall: info ? {...hall,wings:info.wings,era:info.era,school:info.school,grade:p.grade,signs:eraSigns(info)} : hall,
       choices,
       periods,
       ...clock(t),
       tick: t,
-      students: npcs(t),
+      students: npcs(t,info),
       people: w.players
         .filter((q) => q !== p)
         .map((q) =>
@@ -538,8 +576,24 @@ function command(w, key, a, now) {
     },
   };
 }
-export function open(path, invite, start = Date.now(), planner = decide) {
-  const online = new Map();
+// Account-wide dispositions are referenced only while a world is in memory.
+// Never copy household finances, memories or relationships to another avatar.
+function bindSouls(root,avatar,account,info,day){
+  const history=root.registry.history[account.id]??={};
+  const home=household(avatar,day);
+  const link=(object,key,base)=>Object.defineProperty(object,key,{
+    configurable:true,enumerable:false,get:()=>base[key],set:value=>{base[key]=value}
+  });
+  for(const k of ['answers','nextPrompt'])link(avatar,k,history);
+  for(const role of ['Mom','Dad'])link(home[role],'answers',account.household[role]);
+  if(!avatar.locker){
+    const box=belongings(avatar);
+    box.notes=[`Meet me in ${info.wings[2]} after class. — Maple`];
+    delete box.items['Eville pennant'];box.items['School pennant']='shelf';
+  }
+}
+export function open(path, invite, start = Date.now(), planner = decide, founders={}) {
+  const presence = new Map();
   const db = new DatabaseSync(path);
   db.exec(
     "CREATE TABLE IF NOT EXISTS world(id INTEGER PRIMARY KEY, body TEXT NOT NULL)",
@@ -551,12 +605,15 @@ export function open(path, invite, start = Date.now(), planner = decide) {
     );
   if (!load())
     save.run(JSON.stringify({ ...society(), start, tick: 0, players: [] }));
-  function act(key, a, now = Date.now()) {
-    const w = load(),
-      target = Math.max(w.tick, Math.floor((now - w.start) / 10000));
+  function sync(root,w,info,now,accounts){
+    const target=Math.max(w.tick,Math.floor((now-w.start)/10000));
+    const id=info?.id??'Eville';
+    if(!presence.has(id))presence.set(id,new Map());
+    const online=presence.get(id);
     const changed = w.tick !== target || !w.fund || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
     const day=Math.floor(target/48);
     for(const player of w.players){
+      if(info)bindSouls(root,player,accounts.get(player.auth),info,day);
       advanceHome(household(player,day),day);
       if(!player.account || player.account.acknowledged)advancePhone(player.household,target);
     }
@@ -571,15 +628,43 @@ export function open(path, invite, start = Date.now(), planner = decide) {
             "Catch-up limit",
           );
         for (let i = Math.max(w.tick + 1, target - 95); i <= target; i++)
-          autonomous(p, i, planner);
+          autonomous(p, i, planner, info);
       }
     settle(w,Math.floor(target/48),record);
     advance(w, target);
     w.tick = target;
     Object.defineProperty(w, "online", { value: online });
     Object.defineProperty(w, "invite", { value: invite });
-    const result = a ? command(w, key, a, now) : null;
-    if (changed || a?.op) save.run(JSON.stringify(w));
+    return changed;
+  }
+  function act(key,a,now=Date.now()){
+    const root=load(),accounts=new Map(root.players.map(p=>[p.auth,p]));
+    let changed=sync(root,root,null,now,accounts);
+    for(const [id,world] of Object.entries(root.realms??{})){
+      changed=sync(root,world,schoolInfo(id),now,accounts)||changed;
+    }
+    if(!a){if(changed)save.run(JSON.stringify(root));return null}
+    const account=accounts.get(hash(key));
+    const realm=a.realm??'Eville';
+    let info=schoolInfo(realm),extra;
+    check(realm==='Eville'||info,'Unknown school.');
+    if(info){
+      check(account,'Invite needed');
+      check(a.op!=='enroll' && canPlay(root,account,info) && root.realms?.[info.id]?.players.some(p=>p.auth===account.auth),'Enter this universe from Schools first.');
+    }
+    if(campusOps.includes(a.op)){
+      check(account,'Invite needed');
+      extra=campusCommand(root,account,a,now,founders,check);
+      if(a.op==='enterRealm'){
+        info=schoolInfo(a.destination);
+        const world=root.realms[info.id];
+        if(!world.online)sync(root,world,info,now,accounts);
+        else bindSouls(root,world.players.find(v=>v.auth===account.auth),account,info,Math.floor(world.tick/48));
+      }
+
+    }
+    const result=command(info?root.realms[info.id]:root,key,extra?{}:a,now,root,info,account,extra);
+    if(changed||a.op)save.run(JSON.stringify(root));
     return result;
   }
   return { act, close: () => db.close() };
@@ -587,6 +672,7 @@ export function open(path, invite, start = Date.now(), planner = decide) {
 const files = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/campus.js": "campus.js",
   "/qrcode.js": "qrcode.js",
   "/rcv/20.png": "rcv/20.png",
   "/rcv/21.png": "rcv/21.png",
@@ -644,7 +730,8 @@ if (import.meta.main) {
   let windowEnd = 0, attempts = 0, accepted = 0;
   const invite = process.env.SCHOOL_INVITE || random().slice(0, 12),
     port = Number(process.env.PORT || 4173);
-  const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite);
+  const founders=JSON.parse(process.env.SCHOOL_FOUNDERS || '{}');
+  const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite, Date.now(), decide, founders);
   setInterval(() => {
     try {
       g.act("", null);

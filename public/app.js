@@ -1,4 +1,5 @@
 // AGPL-3.0-only
+import { campusUI } from './campus.js';
 import { eligibility, eligibilityWarning } from "./eligibility.js";
 import { paint, portrait, modeLabel } from "./art.js";
 import { pilot, speech } from "./pilot.js";
@@ -74,6 +75,17 @@ function error(msg) {
   if (dialog.open) el("p", msg);
   else $("error").textContent = msg;
 }
+let realm=sessionStorage.getItem('school-universe')||'Eville';
+const campus=campusUI({state:()=>s,send,handset,btn,el,dialog,changeWorld,money:n=>dollars.format(n/100)});
+function changeWorld(destination){
+  if(destination==='Eville'){
+    sessionStorage.removeItem('school-universe');location.reload();return;
+  }
+  send('enterRealm',{destination},()=>{
+    sessionStorage.setItem('school-universe',destination);location.reload();
+  });
+}
+window.addEventListener('hashchange',()=>{if(!stopPilot && !dialog.open)campus.inspect()});
 let queue = Promise.resolve();
 function send(op, args = {}, done) {
   busy++;
@@ -82,11 +94,15 @@ function send(op, args = {}, done) {
       const res = await fetch("/play", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ op, ...args }),
+        body: JSON.stringify({ op, ...args, realm }),
       });
       if (!res.ok) {
         const message = await res.text();
+        if (!s && realm!=='Eville') {
+          sessionStorage.removeItem('school-universe');location.reload();return;
+        }
         if (message === "Invite needed") {
+          realm='Eville';sessionStorage.removeItem('school-universe');
           $("loading").hidden = true;
           $("start").hidden = false;
           $("play").hidden = true;
@@ -100,7 +116,9 @@ function send(op, args = {}, done) {
       }
       $("loading").hidden = true;
       const initial = !s;
-      s = await res.json();
+      const received=await res.json();
+      if(op==='enterRealm'){done();return;}
+      s = received;
       if (initial) dropReferral();
       $("start").hidden = true;
       $("play").hidden = false;
@@ -170,7 +188,7 @@ function accountView(account) {
     el("p", "").id = "notice-due";
     el("p", "Your first goal: find a way to pay the registration fee.");
     el("small", "In-game currency only");
-    const ok = btn("OK", () => send("ackRegistration",{},openNomination));
+    const ok = btn("OK", () => send("ackRegistration",{},()=>{if(!campus.inspect())openNomination()}));
     ok.className = "gold";
     ok.focus();
   }
@@ -178,6 +196,7 @@ function accountView(account) {
 }
 function welcome() {
   if (s.me.account && !s.me.account.acknowledged) return;
+  if (campus.inspect())return;
   if (nominated)return openNomination();
   if (location.hash === "#phone") return phone();
   if (s.me.mode === "AI") journal();
@@ -212,6 +231,7 @@ $("username").onclick = () => {
   });
 };
 $("grade").onclick = () => {
+  if(s.campus)return campus.yearbook();
   show(gradeLabel(s.me.grade) + " Grade");
   el("p", "You're in sixth grade. Everyone stays in sixth grade during this playtest.");
 };
@@ -415,6 +435,15 @@ function interact() {
 function render() {
   const p = s.me;
   accountView(p.account);
+  const label=$('campus-label');
+  label.hidden=!s.campus;
+  if(s.campus){
+    label.textContent=`${s.campus.id} · ${s.campus.year} · Unofficial`;
+    label.onclick=campus.yearbook;
+    document.title=`${s.campus.id} · MegaSchool · Unofficial`;
+    document.body.dataset.era=s.campus.era;
+    $('bag').textContent=s.campus.device;
+  }
   updatePartner();
   syncFamily();
   if($('schoolTime')){
@@ -536,7 +565,7 @@ function showSoul(parent=null) {
     if (role===parent)tab.setAttribute('aria-current','page');
   }
   if(parent) {
-    el('small','Your parents are married. They make their own decisions, even while you’re away.');
+    el('small',`Answer from your memories of your actual ${parent==='Mom'?'mother':'father'}. Use Later if you’re unsure. The same Soul carries across worlds, not private memories.`);
     if(q.reply)el('p',`${parent}: “${q.reply}”`).className='family-reply';
     else if(s.me.mode==='Live' && s.me.account?.balance<0)btn('Ask about registration',()=>{
       show('Ask '+parent+'?');
@@ -549,7 +578,16 @@ function showSoul(parent=null) {
       }).className='gold';
     });
   }
+  if(!parent)el('small',s.campus?'Who I was':'Who I aspire to be');
   if (q.summary) {
+    if(!parent && s.me.comparison)btn('My reflections',()=>{
+      handset('My reflections','app');
+      el('p','How you remember yourself and how you want to respond. Neither is a score.');
+      for(const pair of s.me.comparison){
+        const row=el('article','');el('b',pair.prompt,row);
+        el('p','Who I was · '+pair.past,row);el('small','Who I aspire to be · '+pair.aspiration,row);
+      }
+    });
     el('h3',`How ${name} Shows Up to Others`);
     const story = el('div','');
     story.className = 'reflection-story';
@@ -572,9 +610,10 @@ function askQuestion(fromSoul,parent=null) {
   const q = parent?s.me.family[parent]:s.me.reflection;
   if (q.summary) return showSoul(parent);
   $('close').hidden = true;
-  const title = `What would ${parent||s.me.name} do?`;
+  const title = parent ? `What would ${parent} have done?` : s.campus ? 'What would you have done?' : `What would ${s.me.name} do?`;
   reflectionHeading(fromSoul ? title : 'Question of the Day',false,parent);
   if (!fromSoul) el('h3',title);
+  el('small',parent?`Think of your actual ${parent==='Mom'?'mother':'father'} as you remember them.`:s.campus?'Who I was · What would you have done back then?':'Who I aspire to be · How would you like to respond?');
   el('p',q.prompt).className = 'situation';
   const group = el('div','');
   group.className = 'responses';
@@ -612,7 +651,8 @@ function askQuestion(fromSoul,parent=null) {
 function journal() {
   handset(s.me.mode === "AI" ? "While away" : "Notebook","app");
   el("h3", "Story");
-  for (const story of unlockedStories) {
+  if(s.campus)btn("Yearbook",campus.yearbook);
+  for (const story of (s.campus?[]:unlockedStories)) {
     const entry = el("article", "");
     el("b", story.title, entry);
     el("p", story.description, entry);
@@ -786,7 +826,7 @@ function handset(title,screen){
   show(title);
   dialog.dataset.handset=screen;
   const top=document.createElement('div');top.className='phoneTop';
-  if(screen==='launcher') el('span','EVILLE',top);
+  if(screen==='launcher') el('span',s.campus?.school||'EVILLE',top);
   else btn('All apps',phone,top);
   el('span','',top).className='speaker';
   dialog.prepend(top);
@@ -893,8 +933,8 @@ function openLocker(){
       for(const look of [2,s.me.look,1]){
         const face=el('canvas','',photo);face.width=face.height=128;portrait(face,look);
       }
-      el('div','Eville · Grade 6',photo);
-    }else el('span',item==='Star sticker'?'★':'◀ EVILLE',inside);
+      el('div',s.campus?`${s.campus.school} · Grade ${s.me.grade}`:'Eville · Grade 6',photo);
+    }else el('span',item==='Star sticker'?'★':'◀ '+(s.campus?.school||'EVILLE'),inside);
   }
   for(const theme of ['Blue','Mint','Coral','Plum']){
     const choice=btn(theme,()=>change({theme}));choice.disabled=theme===box.theme;
@@ -912,7 +952,7 @@ function openLocker(){
       const row=el('div','');
       function move(label,to){btn(label+' '+item,()=>change({item,from:place,to}),row)}
       if(place==='bag')move('Store','shelf');else move('Take','bag');
-      if(place!=='door' && ['Class photo','Star sticker','Eville pennant'].includes(item))move('Display','door');
+      if(place!=='door' && ['Class photo','Star sticker','Eville pennant','School pennant'].includes(item))move('Display','door');
     }
   }
 }
@@ -933,7 +973,7 @@ function syncFamily(){
   const line=s.me.phone, live=s.me.mode==='Live';
   $('bag').classList.toggle('family-alert',familyNotice(line));
   const banner=$('incoming');
-  const ring=live && line?.ring;
+  const ring=live && (s.campus?.era!=='paper'||s.me.room===3) && line?.ring;
   banner.hidden=!ring;
   if (banner.dataset.call!==String(ring?.id)){
     banner.replaceChildren();banner.dataset.call=String(ring?.id);
@@ -958,24 +998,26 @@ function familyScreen(title,thread=''){
 }
 function familyInbox(){
   const line=s.me.phone, view=familyScreen('Family');
-  el('small','In-game calls and messages · Only your household',view);
+  const paper=s.campus?.era==='paper';
+  el('small',paper?'Office landline · Send letters at your locker':s.campus?.era==='flip'?'SMS · Family calls · Buddy list':'In-game calls and messages · Only your household',view);
   if(s.me.mode!=='Live')el('p','Go Live to answer calls or send a message.',view);
-  else if(line.ring)callBanner(view,line.ring);
+  else if(line.ring && (!paper||s.me.room===3))callBanner(view,line.ring);
   if(line.call)btn(`Return to call · ${line.call.thread}`,()=>familyThread(line.call.thread),view).className='gold';
-  for(const thread of ['Mom','Dad','Family']){
+  for(const thread of (paper?['Mom','Dad']:['Mom','Dad','Family'])){
     const row=el('article','',view);
     const last=line.events.findLast(e=>e.thread===thread);
     btn(thread==='Family'?'Family chat':thread,()=>familyThread(thread),row);
     if(line.unread[thread])el('small',' ● New',row);
     el('div',last?`${last.sender}: ${last.text}`:'Start a conversation',row);
   }
-  el('small','Calls use dialogue, not your microphone. A missed call leaves a voicemail transcript.',view);
+  el('small',paper?'Missed calls leave a written message at the office.':'Calls use dialogue, not your microphone. A missed call leaves a voicemail transcript.',view);
 }
 function familyThread(thread){
   const line=s.me.phone, live=s.me.mode==='Live', call=line.call?.thread===thread?line.call:null;
   const view=familyScreen(thread==='Family'?'Family chat':thread,thread);
   btn('All conversations',familyInbox,view);
-  if(live && line.ring)callBanner(view,line.ring);
+  const paper=s.campus?.era==='paper';
+  if(live && line.ring && (!paper||s.me.room===3))callBanner(view,line.ring);
   function act(op,args={}){
     if(view.dataset.busy)return;
     view.dataset.busy='yes';
@@ -984,13 +1026,13 @@ function familyThread(thread){
   if(call){
     el('h3',`On a call with ${thread}`,view);
     if(live)btn('Hang up',()=>act('familyEnd',{id:call.id}),view).className='gold';
-  }else if(live && !line.call && !line.ring && thread!=='Family'){
+  }else if(live && (!paper||s.me.room===3) && !line.call && !line.ring && thread!=='Family'){
     btn('Call '+thread,()=>act('familyCall'),view).className='gold';
   }
   const log=el('div','',view);log.className='family-chat';log.setAttribute('role','log');
   for(const e of line.events.filter(e=>e.thread===thread)){
     const bubble=el('div','',log);bubble.className=e.sender==='Me'?'outgoing':'incoming';
-    const kind=e.kind==='voicemail'?'Voicemail · ':e.kind==='voice'?'Call · ':'';
+    const kind=e.kind==='voicemail'?(paper?'Office note · ':'Voicemail · '):e.kind==='voice'?'Call · ':'';
     el('small',`${kind}${e.sender} · Day ${Math.floor(e.tick/48)+1}`,bubble);
     el('div',e.text,bubble);
   }
@@ -998,7 +1040,11 @@ function familyThread(thread){
   log.scrollTop=log.scrollHeight;
   if(!live)return;
   if(line.unread[thread])send('familyRead',{thread,id:line.unread[thread]});
-  el('small',call?'Say something':'Send a text · Replies arrive in about 10 seconds.',view);
+  if(paper && !(call?s.me.room===3:atLocker())){
+    el('p','Walk to the office for calls or your locker to send letters.',view);
+    btn('Walk to office',()=>navigateTo(3),view);lockerRoute();return;
+  }
+  el('small',call?'Say something':paper?'Write a letter':s.campus?.era==='flip'?'Send an SMS':'Send a text · Replies arrive in about 10 seconds.',view);
   for(const [topic,text] of Object.entries(line.messages)){
     if(topic==='relay' && !line.canRelay.includes(thread))continue;
     btn(text,()=>act(call?'familySpeak':'familyText',{topic,id:call?.id}),view).className='text-choice';
@@ -1013,6 +1059,7 @@ function schools(selected=null){
 }
 function schoolList(rows,selected){
   handset('Schools','app');
+  btn('School universes',campus.index).className='gold';
   el('small','Free interest poll · Not enrollment or proof of attendance. No school has authorized a virtual campus here.');
   const live=s.me.mode==='Live';
   if(live)btn('Nominate a school',nominateSchool).className='gold';
@@ -1064,7 +1111,8 @@ function nominateSchool(){
   btn('Back to search',()=>schools());
 }
 function phone(){
-  handset(`${s.me.name}’s phone`,'launcher');wallpaper();
+  handset(`${s.me.name}’s ${s.campus?.device||'phone'}`,'launcher');if(s.campus?.era!=='paper')wallpaper();
+  if(s.campus)el('div',s.campus.id).className='school-mark';
   el('div',s.time).id='schoolTime';
   el('div',`Day ${s.day} · ${s.period}`).id='schoolPeriod';
   const grid=el('div','');grid.className='apps';

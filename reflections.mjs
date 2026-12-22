@@ -162,3 +162,11 @@ export function respond(player, action, now, check) {
   }
   player.nextPrompt = now + 24 * 60 * 60 * 1000;
 }
+
+// Only the account owner receives this comparison, and only after both portraits.
+export function compareSouls(name,aspiration,past){
+  if(!questions.every(([id])=>aspiration?.[id] && past?.[id]))return;
+  return questions.map(([id,scene,options])=>({
+    prompt:scene.replaceAll('@',name), past:options[past[id]], aspiration:options[aspiration[id]]
+  }));
+}
