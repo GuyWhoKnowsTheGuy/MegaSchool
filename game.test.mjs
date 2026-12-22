@@ -433,3 +433,32 @@ test('Standalone school wings: all doors round trip, hallway boundaries and save
   g.close();g=open(path,'test-only',time);
   assert.equal(g.act(key,{},time).state.me.x,hall.min);g.close();
 });
+
+test('Locker access is local, private, persistent and rejects replayed or forged transfers',()=>{
+  const path=db();let g=open(path,'test-only',0),time=0;
+  const {key,state}=g.act('',enroll,0);
+  const loc=state.me.locker;
+  assert.equal(loc.number,1);
+  const peer=g.act('',{...enroll,name:'Aspen'},0);
+  assert.notEqual(peer.state.me.locker.number,loc.number);
+  assert.equal(peer.state.people[0].locker,undefined);
+  const act=(op,args={})=>g.act(key,{op,...args},time+=100).state.me;
+  const store={item:'Sketchbook',from:'bag',to:'shelf'};
+  assert.throws(()=>act('locker',store));
+  act('help',{id:'Pico'});
+  for(let i=0;i<Math.abs(loc.x-8);i++)act('move',{dx:Math.sign(loc.x-8),dy:0});
+  for(let i=0;i<3;i++)act('move',{dx:0,dy:-1});
+  assert.equal(act('locker',store).locker.items.Sketchbook,'shelf');
+  assert.throws(()=>act('locker',store));
+  assert.throws(()=>act('locker',{...store,item:'__proto__'}));
+  assert.throws(()=>act('locker',{...store,owner:peer.state.me.id,from:'shelf',to:'bag'}));
+  act('locker',{item:'Class photo',from:'bag',to:'door'});
+  act('locker',{theme:'Mint'});
+  const letter=act('locker',{read:true}).locker;
+  assert.ok(letter.read && letter.notes.some(n=>n.includes('Pico')));
+  g.close();g=open(path,'test-only',time);
+  const saved=act('rename',{name:'Fern2'}).locker;
+  assert.deepEqual(saved,letter);
+  assert.equal(act('locker',{...store,from:'shelf',to:'bag'}).locker.items.Sketchbook,'bag');
+  act('mode',{mode:'AI'});assert.throws(()=>act('locker',store));g.close();
+});

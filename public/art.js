@@ -238,6 +238,14 @@ export function paint(canvas, s, now, target, partner, offset=0) {
       r(x + 3, y + 3, 6, 1, paper);
     }
   hall(p.room,s.rooms,s.hall,s.doors);
+  if(!p.room && p.locker){
+    const x=p.locker.x*24+12;
+    box(x-10,17,20,49,{Blue:'#4c9cde',Mint:'#71d4ba',Coral:'#ff8675',Plum:'#b795eb'}[p.locker.theme]);
+    for(let j=0;j<3;j++) r(x-6,22+j*3,12,1,ink);
+    box(x-15,5,30,13,gold);label('#'+p.locker.number,x,15);
+    r(x+4,42,4,7,ink);
+    if(!p.locker.read){box(x-9,33,18,11,paper);label('✉',x,42,ink,12)}
+  }
   if (target && target.room === p.room) {
     const x = target.x * 24 + 12, y = target.y * 24 + 12;
     for (const dx of [-1, 1]) for (const dy of [-1, 1]) {

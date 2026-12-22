@@ -24,6 +24,10 @@ Open http://localhost:4173 in Chrome. Use the invite printed in your terminal, a
 
 Hold left from Sunbeam Hall for the academic and athletics wings, or right for the creative wing and student plaza. Follow the floor signs and tap a door. The camera tracks your student; rooms open back onto the same corridor. Every new room has a classmate with a task. Boards in the makerspace, newsroom and commons lead to Clubs; the market and venture center lead to General Co-op. The other new boards display the schedule. Reload after an update to receive the new map and controls. `node movement-browser.cjs` checks touch steering, contextual actions, scrolling and doors on a phone-sized viewport.
 
+### Maps, Backpack and personal lockers
+
+Phone → Maps lists all rooms by wing. A check means you have visited that room. Select a destination to walk through the hall. Tap the map, use a movement key or open another screen to interrupt travel. Find your numbered locker via Maps or Backpack. Tap its gold tag, or stand directly in front to open it. Banks can serve multiple students; each has a private compartment. Store supplies, decorate the door, and read notes from classmates you have helped. Help June to collect a school store tote. Only simulated objects, preset notes and a pixel-art class photo are used; there is no player upload or free-text messaging.
+
 ## Development and Railway
 
 Use one active checkout for all changes. The Railway development service deploys from GitHub `GuyWhoKnowsTheGuy/MegaSchool` on `main`, not from a separate deployment folder. Run `node --test` and `node browser.cjs` before publishing. Verify the deployed commit and served assets after a push. Keep local and hosted worlds separate; never commit a database, an invite or a deployment snapshot.

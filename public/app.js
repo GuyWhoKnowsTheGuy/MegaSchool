@@ -314,6 +314,7 @@ function actions() {
   if (s.me.mode !== 'Live') return [];
   const {room,x,y} = s.me;
   const list = nearby().map(q => [greeting(q), () => talk(q)]);
+  if(atLocker())list.push(['Open locker #'+s.me.locker.number,openLocker]);
   const door = s.doors.indexOf(x);
   if (!room && y === 3 && door !== -1)
     list.push(['Enter ' + s.rooms[door+1], () => { target = {room,x,y,exit:'ArrowUp'}; }]);
@@ -347,8 +348,8 @@ function render() {
   $("username").textContent = p.name;
   $("grade").textContent = gradeLabel(p.grade);
   $("status").textContent = modeLabel(p.mode);
-  const wing=Math.min(s.hall.wings.length-1, Math.floor((p.x-s.hall.min)/16));
-  $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : s.hall.wings[wing]);
+
+  $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : wingName(p.x));
   $("hint").textContent =
     p.mode === "AI"
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
@@ -586,8 +587,9 @@ window.onkeydown = (e) => {
     step(k);
   } else if (e.key === "e") interact();
 };
-let gesture = null;
+let journey = null, gesture = null;
 function stop() {
+  journey = null;
   clearTimeout(gesture?.timer);
   gesture = null;
   held = "";
@@ -616,7 +618,8 @@ function direction(p, goal) {
 }
 function walk() {
   const p = s.me;
-  if (dialog.open || p.mode !== "Live" || target.room !== p.room) return stop();
+  if (dialog.open || p.mode !== "Live") return stop();
+  if (target.room !== p.room) return journey===null ? stop() : nextLeg();
   if (target.person !== undefined) {
     const q = [...s.students, ...s.people].find(q => q.id === target.person);
     if (!q || q.room !== p.room) return stop();
@@ -700,6 +703,111 @@ function wallpaper(){
     for(let j=3;j<h;j+=5)for(let k=2;k<10;k+=4) if((x+j*k)%3)box(x+k,y+j,2,2,'#ffba7877');
   }
 }
+function wingName(x) {
+  const {min,wings}=s.hall;
+  return wings[Math.min(wings.length-1, Math.floor((x-min)/16))];
+}
+function atLocker() {
+  const {room,x,y,locker}=s.me;
+  return !room && x===locker.x && y===3;
+}
+// Each leg uses the same movement and collisions as a manual tap.
+function navigateTo(destination) {
+  if (s.me.mode!=='Live') return;
+  dialog.close();
+  stop();
+  journey=destination;
+  nextLeg();
+}
+function nextLeg() {
+  const p=s.me;
+  if (p.mode!=='Live' || dialog.open || journey===null) return stop();
+  if (journey===p.room || (journey==='locker' && atLocker())) {
+    stop();
+    return;
+  }
+  if (p.room) target={room:p.room,x:8,y:9,exit:'ArrowDown'};
+  else if (journey==='locker') target={room:0,x:p.locker.x,y:3};
+  else target={room:0,x:s.doors[journey-1],y:3,exit:'ArrowUp'};
+}
+function lockerRoute() {
+  if (s.me.mode!=='Live') return el('small','Go Live to walk to your locker.');
+  if (atLocker()) btn('Open locker #'+s.me.locker.number,openLocker).className='gold';
+  else btn('Walk to my locker',()=>navigateTo('locker')).className='gold';
+}
+function directory() {
+  handset('Maps','app');
+  const p=s.me;
+  el('small','You are here · '+(p.room?s.rooms[p.room]:wingName(p.x)));
+  const strip=el('div','');strip.className='campus';
+  const here=p.room?s.doors[p.room-1]:p.x;
+  for(const name of s.hall.wings){
+    const cell=el('span',name.split(' ')[0],strip);
+    if(name===wingName(here))cell.className='here';
+  }
+  el('div',`Locker #${p.locker.number} · ${wingName(p.locker.x)}`);
+  lockerRoute();
+  el('p','✓ Visited · Tap a destination to walk there. Tap the floor to change course.');
+  for(const wing of s.hall.wings){
+    const row=el('div',''); row.className='directory';
+    el('h3',wing,row);
+    s.doors.forEach((x,i)=>{
+      if(wingName(x)!==wing)return;
+      const room=i+1,name=s.rooms[room];
+      const button=btn((p.room===room?'Here · ':p.visited?.includes(room)?'✓ ':'')+name,()=>navigateTo(room),row);
+      button.disabled=p.room===room || p.mode!=='Live';
+      button.setAttribute('aria-label','Walk to '+name);
+    });
+  }
+}
+function backpack(){
+  handset('Backpack','app');
+  const box=s.me.locker;
+  const items=Object.keys(box.items).filter(item=>box.items[item]==='bag');
+  for(const item of items)el('article',item);
+  if(!items.length)el('p','Nothing in your bag yet.');
+  el('h3',`Locker #${box.number} · ${wingName(box.x)}`);
+  el('small',box.read?'Visit to move items or decorate.':'A folded note is waiting for you.');
+  el('div','');lockerRoute();
+}
+function openLocker(){
+  if(!atLocker() || s.me.mode!=='Live')return;
+  const box=s.me.locker;
+  show('Locker #'+box.number);
+  function change(args,done=openLocker){
+    const title=$('dialogTitle');
+    send('locker',args,()=>{if(dialog.open && title.isConnected)done()});
+  }
+  const inside=el('div','');inside.className='lockerInterior '+box.theme;
+  for(const [item,place] of Object.entries(box.items))if(place==='door'){
+    if(item==='Class photo'){
+      const photo=el('div','',inside);photo.className='polaroid';
+      for(const look of [2,s.me.look,1]){
+        const face=el('canvas','',photo);face.width=face.height=128;portrait(face,look);
+      }
+      el('div','Eville · Grade 6',photo);
+    }else el('span',item==='Star sticker'?'★':'◀ EVILLE',inside);
+  }
+  for(const theme of ['Blue','Mint','Coral','Plum']){
+    const choice=btn(theme,()=>change({theme}));choice.disabled=theme===box.theme;
+  }
+  btn('Read notes',()=>change({read:true},()=>{
+    show('Locker notes');btn('Back to locker',openLocker);
+    for(const text of s.me.locker.notes)el('article',text).className='lockerNote';
+  })).className=box.read?'':'gold';
+  if(!box.read)el('small','New mail!');
+  for(const [place,title] of [['bag','Backpack'],['shelf','Shelf'],['door','On the door']]){
+    el('h3',title);
+    const items=Object.keys(box.items).filter(item=>box.items[item]===place);
+    if(!items.length)el('small','Empty');
+    for(const item of items){
+      const row=el('div','');
+      function move(label,to){btn(label+' '+item,()=>change({item,from:place,to}),row)}
+      if(place==='bag')move('Store','shelf');else move('Take','bag');
+      if(place!=='door' && ['Class photo','Star sticker','Eville pennant'].includes(item))move('Display','door');
+    }
+  }
+}
 function phone(){
   handset(`${s.me.name}’s phone`,'launcher');wallpaper();
   el('div',s.time).id='schoolTime';
@@ -723,6 +831,8 @@ function phone(){
     handset('Schedule','app');
     s.periods.forEach((p,i)=>el('article',`${8+i}:00 · ${p}${p===s.period?'  ◀':''}`));
   });
+  app('Maps','#a6ec87','M3 7L12 4L21 7L29 4V25L21 28L12 25L3 28ZM12 4V25M21 7V28',directory);
+  app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
   el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);
@@ -1211,6 +1321,10 @@ function tapMap(e) {
     return board();
   }
   if (mode !== "Live") return;
+  if (!room && y>=8 && y<70 && Math.abs(x-(s.me.locker.x*24+12))<=16) {
+    if(atLocker())openLocker();else navigateTo('locker');
+    return;
+  }
   const door = s.doors.find(col => Math.abs(x - (col * 24 + 12)) <= 26);
   const person = [...s.students, ...s.people].find(q => q.room === room &&
     Math.abs(x - (q.x * 24 + 12)) <= 12 && y >= q.y * 24 - 18 && y < q.y * 24 + 24);

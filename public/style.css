@@ -468,3 +468,16 @@ dialog[data-handset=finance]{background:#f8f5e9;color:#1c353a;font:500 15px/1.45
 #tools #bag {grid-column:2;grid-row:1}
 #tools #talk {grid-column:1;grid-row:1;overflow:hidden;text-overflow:ellipsis}
 #map {user-select:none;-webkit-touch-callout:none}
+.campus {display:flex;gap:2px;margin:12px 0}
+.campus span {flex:1;background:#504a78;text-align:center;font:600 11px system-ui;overflow-wrap:anywhere;padding:12px 1px;border-radius:4px}
+.campus .here {background:#ffcf61;color:#211d3c}
+.directory {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.directory h3 {grid-column:1/-1}
+.directory button {touch-action:manipulation;font-size:14px}
+.lockerInterior {display:flex;align-items:center;justify-content:space-evenly;gap:4px;min-height:120px;background:#4879af;border:5px solid #201c43;border-radius:6px;box-shadow:inset 0 0 0 3px #ffffff50}
+.lockerInterior.Mint {background:#409d8c}.lockerInterior.Plum {background:#8154ab}.lockerInterior.Coral {background:#d66154}
+.lockerInterior span {color:#ffcf61;text-shadow:2px 2px #201c43;font-size:20px}
+.polaroid,.lockerNote {background:#fff2cb;color:#251939;padding:7px;transform:rotate(-3deg);font-size:12px;text-align:center;box-shadow:0 3px #17142e66}
+.polaroid canvas {width:30px;height:44px;object-fit:cover}
+.lockerNote {margin:14px 3px;font:italic 18px Georgia;transform:rotate(-1deg);padding:15px}
+dialog:has(.lockerInterior) button {touch-action:manipulation;font-size:14px;min-height:44px}

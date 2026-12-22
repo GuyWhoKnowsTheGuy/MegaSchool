@@ -63,6 +63,13 @@ function move(p, dx, dy) {
 }
 const blocked = (room, x, y) =>
   room && [5, 8].includes(y) && ((x >= 2 && x <= 5) || (x >= 11 && x <= 14));
+function travel(p,dx,dy) {
+  move(p,dx,dy);
+  if (p.room) {
+    p.visited ??= [];
+    if (!p.visited.includes(p.room)) p.visited.push(p.room);
+  }
+}
 function publicAvatar({ id, name, look, room, x, y, mode }) {
   return { id, name, look, room, x, y, mode };
 }
@@ -167,11 +174,38 @@ function record(p, t, type, text, why = "Your choice") {
 }
 const near = (p, q) =>
   q && p.room === q.room && Math.abs(p.x - q.x) + Math.abs(p.y - q.y) <= 2;
+// Locker numbers are unique; each physical bank serves multiple students.
+function belongings(p) {
+  return p.locker ??= {
+    number: p.id, x: doors[(p.id-1)%doors.length] === hall.max-2 ? hall.max-4 : doors[(p.id-1)%doors.length]+2, theme:'Blue',
+    items: { Sketchbook:'bag', 'Class photo':'bag', 'Eville pennant':'shelf', 'Star sticker':'door' },
+    notes: ['Welcome to Eville! Find me in Sunbeam Hall if you need a hand. — Maple'],
+    read:false,
+  };
+}
+function useLocker(p,a) {
+  const box=belongings(p);
+  check(p.mode==='Live' && p.room===0 && p.x===box.x && p.y===3 && !Object.hasOwn(a,'owner'), 'Visit your locker in the hall first.');
+  if (a.read===true) box.read=true;
+  else if (['Mint','Blue','Coral','Plum'].includes(a.theme)) box.theme=a.theme;
+  else {
+    check(typeof a.item==='string' && Object.hasOwn(box.items,a.item) && box.items[a.item]===a.from, 'Check your inventory.');
+    check(['bag','door','shelf'].includes(a.to) && a.from!==a.to && (a.to!=='door' || ['Class photo','Star sticker','Eville pennant'].includes(a.item)));
+    box.items[a.item]=a.to;
+  }
+}
 function meet(p, q, t, op, why) {
   check(near(p, q), "Walk closer first");
   if (op === "help") {
     check(p.helped[q.id] !== clock(t).day, "Already helped today");
     p.helped[q.id] = clock(t).day;
+    const box=belongings(p);
+    const note=`Thanks for helping! ${q.thanks} — ${q.name}`;
+    if (!box.notes.includes(note)) {
+      box.notes.unshift(note);
+      box.read=false;
+      if (q.name==='June') box.items['School store tote'] ??= 'shelf';
+    }
     p.ledger.unshift({
       actor: p.mode,
       day: clock(t).day,
@@ -297,7 +331,7 @@ function autonomous(p, t, planner) {
     why = decide({ ...input, options: [option] }).why;
   if (!near(p, q)) {
     const dir = s.walk && route(p, q, avoid);
-    if (dir) move(p, ...dir);
+    if (dir) travel(p, ...dir);
     return;
   }
   if (option.op === "visit")
@@ -365,7 +399,9 @@ function command(w, key, a, now) {
   const p = w.players.find((q) => q.auth === hash(key));
   check(p, "Invite needed");
   const t = w.tick;
-  if (a.op === "rename") {
+  belongings(p);
+  if (a.op === 'locker') useLocker(p,a);
+  else if (a.op === "rename") {
     checkName(w.players, a.name, p);
     p.name = a.name;
   } else if (a.op === "ackRegistration") {
@@ -377,7 +413,7 @@ function command(w, key, a, now) {
   } else if (a.op === "move") {
     check(p.mode === "Live");
     if (now - (p.last ?? -500) >= 65) {
-      move(p, a.dx, a.dy);
+      travel(p, a.dx, a.dy);
       p.last = now;
     }
   } else if (["talk", "help"].includes(a.op)) {
