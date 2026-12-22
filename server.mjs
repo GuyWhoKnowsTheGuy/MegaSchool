@@ -7,6 +7,7 @@ import { parseIntro } from "./intro.mjs";
 import { reflection, respond, tendencies } from "./reflections.mjs";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { choices, defaults, decide } from "./planner.mjs";
+import { household, advanceHome, familyView, familyAction } from "./family.mjs";
 import { manage, cooperative, settle } from "./coop.mjs";
 import { society, advance, summary, organize } from "./society.mjs";
 const random = () => randomBytes(24).toString("hex");
@@ -406,10 +407,14 @@ function command(w, key, a, now) {
   check(p, "Invite needed");
   const t = w.tick;
   belongings(p);
+  household(p,Math.floor(t/48));
   let invitation;
   if (a.op === 'share' || a.op === 'replaceInvite') {
     if (!p.shareCode || a.op === 'replaceInvite') p.shareCode=random();
     invitation={code:p.shareCode,count:w.players.filter(q=>q.invitedBy===p.id).length};
+  } else if (a.op==='parentAnswer' || a.op==='askFee') {
+    const reply=familyAction(p,a,check);
+    if(reply)record(p,t,'Family',`${a.parent}: ${reply}`,'You shared the registration balance');
   } else if (a.op === 'locker') useLocker(p,a);
   else if (a.op === "rename") {
     checkName(w.players, a.name, p);
@@ -462,10 +467,13 @@ function command(w, key, a, now) {
     organize(w, p, a, check, record);
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   w.online.set(p.id, now);
-  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, ...me } = p;
+  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, ...me } = p;
   // Older saves can still contain the retired Auto style. Never offer it as an instruction.
   me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
-  if (!p.account || p.account.acknowledged) me.reflection = reflection(p, now);
+  if (!p.account || p.account.acknowledged) {
+    me.reflection = reflection(p, now);
+    me.family = familyView(home);
+  }
   return {
     key,
     state: {
@@ -512,7 +520,9 @@ export function open(path, invite, start = Date.now(), planner = decide) {
   function act(key, a, now = Date.now()) {
     const w = load(),
       target = Math.max(w.tick, Math.floor((now - w.start) / 10000));
-    const changed = w.tick !== target || !w.fund;
+    const changed = w.tick !== target || !w.fund || w.players.some(p=>!p.household);
+    const day=Math.floor(target/48);
+    for(const player of w.players)advanceHome(household(player,day),day);
     for (const p of w.players)
       if (p.mode === "AI") {
         if (target - w.tick > 96)

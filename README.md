@@ -20,6 +20,12 @@ Open http://localhost:4173 in Chrome. Use the invite printed in your terminal, a
 3. Tap **Phone** to open General Co-op, Clubs, Notebook, Soul, Auto or Schedule. **All apps** returns to the launcher; × returns to school. Open **Clubs** to explore STEAM Punks, The Fourth Estate and The Side Hustlers or create a club immediately. Join, paint a tile, open **Election**, run before nominations close or rank candidates. Watch **How voting works** before your first vote. Refresh results after a minute and try **Follow My Vote**. Another invited adult can vote in a separate browser profile. Avatars show Live, Auto or Away; untagged classmates are scripted NPCs.
 4. **General Co-op** is independent of clubs. Enroll for dividends or pitch a business. Try team shirts for athletes at $12. Sell a batch, then review an optional equity offer. Earnings offset registration automatically. See **Who controls the money?** for the two trusts.
 
+## Family Souls
+
+Phone → Soul → Me, Mom or Dad. Each parent answers to their own temperament, not the student’s Auto instructions. The parents share a bank of 30 adult situations in different orders. Shape them separately: each answer is final, Later keeps the current question, and the portrait appears only after completion. Parent questions are voluntary and do not change the student's daily prompt.
+
+Married parents share fictional household finances. Employment, cash, assets, debt and daily bills are generated once, including for returning players. Both parents make daily budgeting decisions; older skipped days beyond 30 use baseline cash flow. Household accounts, private memories and answers stay on the server. You can choose to disclose an outstanding registration balance and ask each parent once. A parent may pay some or all of the balance or suggest challenging it. Their response depends on temperament and cash available after reserving bills. This is not a real payment. `node family-browser.cjs` checks the mobile flow.
+
 ## Sharing the adult playtest
 
 The footer share icon opens a locally generated QR code (tap to enlarge), Copy link and native Share where available. Before enrollment this is only a public address; after enrollment it includes a personal invitation. Share privately with adults only. A loopback URL is only usable on that device; use the hosted game to invite someone on a different phone.

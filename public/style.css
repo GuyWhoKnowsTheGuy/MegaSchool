@@ -491,3 +491,7 @@ footer {padding:0 2px env(safe-area-inset-bottom)}
 #share-qr canvas {display:block;width:100%;height:auto}
 #share-url {font-size:16px;margin-bottom:9px}
 @media(max-width:420px){footer{font-size:11px}body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}}
+.family-tabs {display:grid;grid-template-columns:repeat(3,1fr);margin:8px 0 14px}
+.family-tabs button {min-height:44px;touch-action:manipulation}
+.family-tabs [aria-current] {background:#9fe8da;color:#241f46}
+.family-reply {padding:12px;background:#231c43;border-left:4px solid #9fe8da;border-radius:8px}

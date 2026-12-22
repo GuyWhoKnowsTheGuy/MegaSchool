@@ -502,7 +502,7 @@ const unlockedStories = [{
   description: "One week before your first day at Eville Middle School.",
   play: pilot,
 }];
-function reflectionHeading(title,app=false) {
+function reflectionHeading(title,app=false,role=null) {
   if(app)handset(title,"app");else show(title);
   const face = document.createElement('canvas');
   face.width = face.height = 128;
@@ -510,13 +510,35 @@ function reflectionHeading(title,app=false) {
   const heading = $('dialogTitle');
   heading.className = 'reflection-heading';
   heading.prepend(face);
-  portrait(face, s.me.look);
+  portrait(face, role ? (s.me.look+(role==="Mom"?1:2))%4 : s.me.look);
   heading.tabIndex = -1;
   heading.focus();
 }
-function showSoul() {
-  const {name, reflection:q} = s.me;
-  reflectionHeading(`${name}’s Soul`,true);
+function showSoul(parent=null) {
+  // The launcher supplies a click event, never an identity.
+  if (!['Mom','Dad'].includes(parent)) parent=null;
+  const name=parent||s.me.name;
+  const q=parent?s.me.family[parent]:s.me.reflection;
+  reflectionHeading(`${name}’s Soul`,true,parent);
+  const tabs=el('div','');tabs.className='family-tabs';
+  for (const role of [null,'Mom','Dad']) {
+    const tab=btn(role||'Me',()=>showSoul(role),tabs);
+    if (role===parent)tab.setAttribute('aria-current','page');
+  }
+  if(parent) {
+    el('small','Your parents are married. They make their own decisions, even while you’re away.');
+    if(q.reply)el('p',`${parent}: “${q.reply}”`).className='family-reply';
+    else if(s.me.mode==='Live' && s.me.account?.balance<0)btn('Ask about registration',()=>{
+      show('Ask '+parent+'?');
+      el('p',`Share your outstanding registration balance with ${parent} and ask for help? You can ask each parent once. Only ${parent} will hear this request.`);
+      btn('Not now',()=>showSoul(parent));
+      btn(`Tell ${parent} and ask`,event=>{
+        const button=event.currentTarget;
+        button.disabled=true;
+        send('askFee',{parent},()=>{if(button.isConnected && dialog.open)showSoul(parent)}).finally(()=>button.disabled=false);
+      }).className='gold';
+    });
+  }
   if (q.summary) {
     el('h3',`How ${name} Shows Up to Others`);
     const story = el('div','');
@@ -524,7 +546,7 @@ function showSoul() {
     for (const paragraph of q.summary) el('p',paragraph,story);
     return;
   }
-  el('p',`Every answer helps shape how ${name} responds to the world.`);
+  el('p',`Every answer helps shape how ${name} responds to the world. Answers are permanent.`);
   const progress = el('div','');
   progress.className = 'soul-progress';
   el('strong',`${q.answered} of ${q.total} questions answered`,progress);
@@ -532,16 +554,16 @@ function showSoul() {
   bar.setAttribute('aria-label','Questions answered');
   bar.max = q.total;
   bar.value = q.answered;
-  const more = btn(q.answered ? 'Answer another question' : 'Answer a question', () => askQuestion(true));
+  const more = btn(q.answered ? 'Answer another question' : 'Answer a question', () => askQuestion(true,parent));
   more.className = 'gold';
   more.id = 'another-question';
 }
-function askQuestion(fromSoul) {
-  const q = s.me.reflection;
-  if (q.summary) return showSoul();
+function askQuestion(fromSoul,parent=null) {
+  const q = parent?s.me.family[parent]:s.me.reflection;
+  if (q.summary) return showSoul(parent);
   $('close').hidden = true;
-  const title = `What would ${s.me.name} do?`;
-  reflectionHeading(fromSoul ? title : 'Question of the Day');
+  const title = `What would ${parent||s.me.name} do?`;
+  reflectionHeading(fromSoul ? title : 'Question of the Day',false,parent);
   if (!fromSoul) el('h3',title);
   el('p',q.prompt).className = 'situation';
   const group = el('div','');
@@ -554,14 +576,19 @@ function askQuestion(fromSoul) {
   function submit(choice) {
     const buttons = content.querySelectorAll('button');
     for (const b of buttons) b.disabled = true;
-    const op = choice === undefined ? 'later' : 'answer';
-    send(op, {id:q.id,choice}, () => {
+    if (parent && choice===undefined) {
+      dialog.oncancel=null;
+      $('close').hidden=false;
+      return showSoul(parent);
+    }
+    const op = parent?'parentAnswer':choice === undefined ? 'later' : 'answer';
+    send(op, {id:q.id,choice,parent}, () => {
       if (!group.isConnected) return;
       dialog.oncancel = null;
       $('close').hidden = false;
-      if (s.me.reflection.summary) showSoul();
+      if ((parent?s.me.family[parent]:s.me.reflection).summary) showSoul(parent);
       else if (fromSoul) {
-        showSoul();
+        showSoul(parent);
         $('another-question').focus();
       } else closeDialog();
     }).then(() => {
