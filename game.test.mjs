@@ -462,3 +462,31 @@ test('Locker access is local, private, persistent and rejects replayed or forged
   assert.equal(act('locker',{...store,from:'shelf',to:'bag'}).locker.items.Sketchbook,'bag');
   act('mode',{mode:'AI'});assert.throws(()=>act('locker',store));g.close();
 });
+
+test('Personal invitations credit successful adult enrollments only, persist and rotate independently of sessions',()=>{
+  const path=db();let g=open(path,'test-only',0);
+  const {key,state}=g.act('',enroll,0);
+  const share=()=>g.act(key,{op:'share'},0).state.invitation;
+  const link=share();
+  assert.match(link.code,/^[0-9a-f]{48}$/);
+  assert.notEqual(link.code,key);
+  assert.throws(()=>g.act(link.code,{},0));
+  assert.equal(state.invitation,undefined);
+  const guest={...enroll,invite:'',referral:link.code,name:'Guest',invitedBy:42};
+  assert.throws(()=>g.act('',{...guest,adult:false},0));
+  assert.throws(()=>g.act('',{...guest,referral:key},0));
+  assert.equal(share().count,0);
+  const other=g.act('',guest,0);
+  assert.equal(share().count,1);
+  assert.ok(!JSON.stringify(other.state).includes(link.code));
+  assert.equal(other.state.me.invitedBy,undefined);
+  assert.throws(()=>g.act('',guest,0));
+  g.close();g=open(path,'test-only',0);assert.deepEqual(share(),{...link,count:1});
+  const replacement=g.act(key,{op:'replaceInvite'},0).state.invitation;
+  assert.notEqual(replacement.code,link.code);assert.equal(replacement.count,1);
+  assert.throws(()=>g.act('',{...guest,name:'Later'},0));
+  assert.equal(g.act(other.key,{},0).state.me.name,'Guest');g.close();
+  const raw=new DatabaseSync(path);
+  const saved=JSON.parse(raw.prepare('SELECT body FROM world').get().body);
+  assert.equal(saved.players[1].invitedBy,state.me.id);raw.close();
+});

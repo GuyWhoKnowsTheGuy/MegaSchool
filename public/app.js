@@ -101,6 +101,7 @@ function send(op, args = {}, done) {
       $("loading").hidden = true;
       const initial = !s;
       s = await res.json();
+      if (initial) dropReferral();
       $("start").hidden = true;
       $("play").hidden = false;
       $("error").textContent = "";
@@ -279,6 +280,75 @@ function profile() {
   btn("Save", () => save(false));
   btn("Save & start Auto", () => save(true)).className = "gold";
 }
+// Invitation fragments never enter HTTP request paths or referrers.
+let referral = /^#invite=([a-f0-9]{48})$/.exec(location.hash)?.[1];
+function dropReferral() {
+  if(!referral)return;
+  referral=undefined;
+  history.replaceState(null,'',location.pathname);
+  $('invited').hidden=true;
+  $('code-row').hidden=false;
+  $('invite').disabled=false;
+}
+if(referral){
+  $('invited').hidden=false;
+  $('code-row').hidden=true;
+  $('invite').disabled=true;
+}
+$('manual-code').onclick=()=>{dropReferral();$('invite').focus()};
+$('share-game').onclick=()=>{
+  show('Share MegaSchool');
+  if(!s)return sharePanel();
+  requestInvite('share');
+};
+function requestInvite(op){
+  show('Share MegaSchool');
+  const wait=el('p','Getting your invitation…');
+  send(op,{},()=>{
+    if(!dialog.open || !wait.isConnected)return;
+    wait.remove();sharePanel(s.invitation);
+  });
+}
+async function sharePanel(invitation){
+  const link=new URL('/',location.origin);
+  if(invitation)link.hash='invite='+invitation.code;
+  const url=link.href;
+  el('small',invitation?'Invite adults you trust. Anyone with this link can enroll.':'Public link · An adult invitation is still required.');
+  if(['localhost','127.0.0.1'].includes(location.hostname))el('p','Local preview: this address only works on this computer.');
+  const zoom=btn('',()=>{
+    const large=zoom.classList.toggle('large');
+    zoom.setAttribute('aria-pressed',String(large));
+  });
+  zoom.id='share-qr';zoom.setAttribute('aria-label','Enlarge QR code');zoom.setAttribute('aria-pressed','false');
+  const field=el('input','');field.id='share-url';field.readOnly=true;field.value=url;field.setAttribute('aria-label','Share link');field.onclick=()=>field.select();
+  const feedback=el('div','');feedback.setAttribute('role','status');
+  if(navigator.share)btn('Share',async()=>{
+    try{await navigator.share({title:'MegaSchool',url})}
+    catch(e){if(e.name!=='AbortError')feedback.textContent='Use Copy link instead.'}
+  }).className='gold';
+  btn('Copy link',async()=>{
+    try{await navigator.clipboard.writeText(url);feedback.textContent='Link copied.'}
+    catch{field.focus();field.select();feedback.textContent='Select Copy on your device.'}
+  });
+  if(invitation){
+    el('p','Successful invitations: '+invitation.count);
+    btn('Replace link',()=>{
+      show('Replace invitation?');
+      el('p','Previously shared links and QR codes will stop working. Existing players keep access.');
+      btn('Cancel',()=>requestInvite('share'));
+      btn('Disable old link',()=>requestInvite('replaceInvite'));
+    });
+  }
+  try {
+    const {qrcode}=await import('./qrcode.js');
+    const qr=qrcode(0,'M');qr.addData(url);qr.make();
+    const n=qr.getModuleCount(),canvas=el('canvas','',zoom);
+    canvas.width=canvas.height=(n+8)*8;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='black';
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*8,(y+4)*8,8,8);
+  }catch{zoom.remove();feedback.textContent='QR unavailable. You can still copy the link.'}
+}
 portrait($("face"), 0);
 $("look").onclick = () => portrait($("face"), (look = (look + 1) % 4));
 $("start").onsubmit = (e) => {
@@ -289,6 +359,7 @@ $("start").onsubmit = (e) => {
       adult: adult.checked,
       eligibilityVersion: eligibility.version,
       invite: $("invite").value,
+      referral,
       name: $("name").value,
       look,
     },

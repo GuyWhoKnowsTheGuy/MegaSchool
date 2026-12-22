@@ -481,3 +481,13 @@ dialog[data-handset=finance]{background:#f8f5e9;color:#1c353a;font:500 15px/1.45
 .polaroid canvas {width:30px;height:44px;object-fit:cover}
 .lockerNote {margin:14px 3px;font:italic 18px Georgia;transform:rotate(-1deg);padding:15px}
 dialog:has(.lockerInterior) button {touch-action:manipulation;font-size:14px;min-height:44px}
+#code-row[hidden] {display:none}
+#invited {padding:10px;background:#292641;border-radius:10px}
+#invited small {display:block;margin:8px}
+#share-game {margin-left:4px;padding:0;vertical-align:middle;min-width:44px;height:44px;line-height:0;color:#82ebce;background:transparent;border:none;box-shadow:none;touch-action:manipulation}
+footer {padding:0 2px env(safe-area-inset-bottom)}
+#content #share-qr {display:block;width:min(62vw,212px);margin:12px auto;padding:0;background:white;border:none;overflow:hidden;touch-action:manipulation}
+#content #share-qr.large {width:100%}
+#share-qr canvas {display:block;width:100%;height:auto}
+#share-url {font-size:16px;margin-bottom:9px}
+@media(max-width:420px){footer{font-size:11px}body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}}

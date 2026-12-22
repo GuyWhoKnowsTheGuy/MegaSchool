@@ -27,7 +27,11 @@
         </button>
         <p>Grade 6 · Fictional school</p>
         <input id="name" placeholder="Username" required maxlength="12" />
-        <div class="with-help">
+        <div id="invited" hidden>Invited by a player · No code needed.
+          <small>Enrollment records who invited you.</small>
+          <button type="button" id="manual-code">Use a code instead</button>
+        </div>
+        <div class="with-help" id="code-row">
           <input
             type="password"
             id="invite"
@@ -94,7 +98,7 @@
       <footer>
         Adult playtest ·
         <a href="https://github.com/GuyWhoKnowsTheGuy/MegaSchool{{revision}}" target="_blank" rel="noopener">AGPL source</a> ·
-        <span>Version: {{version}}</span>
+        <span>Version: {{version}}</span><button id="share-game" aria-label="Share MegaSchool" title="Share MegaSchool" aria-haspopup="dialog"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 11L16 6M8 13L16 18"/><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/></svg></button>
       </footer>
     </main>
     <dialog aria-labelledby="dialogTitle">

@@ -358,14 +358,20 @@ function command(w, key, a, now) {
       a.eligibilityVersion === eligibility.version,
       "Refresh the page to review the current eligibility statement.",
     );
-    check(a.invite === w.invite, "Check your invitation code and try again.");
+    let invitedBy;
+    if (a.referral !== undefined) {
+      const sponsor = typeof a.referral === 'string' && /^[0-9a-f]{48}$/.test(a.referral)
+        && w.players.find(q => q.shareCode === a.referral);
+      check(sponsor, 'Invitation no longer valid. Ask for a new link or use a code.');
+      invitedBy = sponsor.id;
+    } else check(a.invite === w.invite, "Check your invitation code and try again.");
     checkName(w.players, a.name);
     check([0, 1, 2, 3].includes(a.look));
     key = random();
     const id = w.players.length + 1;
     const fee = 200; // Fictional school dollars, charged only at enrollment.
     w.players.push({
-      id,
+      id, invitedBy,
       account: {
         fee,
         balance: -fee,
@@ -400,7 +406,11 @@ function command(w, key, a, now) {
   check(p, "Invite needed");
   const t = w.tick;
   belongings(p);
-  if (a.op === 'locker') useLocker(p,a);
+  let invitation;
+  if (a.op === 'share' || a.op === 'replaceInvite') {
+    if (!p.shareCode || a.op === 'replaceInvite') p.shareCode=random();
+    invitation={code:p.shareCode,count:w.players.filter(q=>q.invitedBy===p.id).length};
+  } else if (a.op === 'locker') useLocker(p,a);
   else if (a.op === "rename") {
     checkName(w.players, a.name, p);
     p.name = a.name;
@@ -452,7 +462,7 @@ function command(w, key, a, now) {
     organize(w, p, a, check, record);
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   w.online.set(p.id, now);
-  const { auth, attestation, answers, nextPrompt, ...me } = p;
+  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, ...me } = p;
   // Older saves can still contain the retired Auto style. Never offer it as an instruction.
   me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
   if (!p.account || p.account.acknowledged) me.reflection = reflection(p, now);
@@ -460,6 +470,7 @@ function command(w, key, a, now) {
     key,
     state: {
       ...summary(w, p),
+      invitation,
       coop:cooperative(w,p),
       me,
       rooms,
@@ -529,6 +540,7 @@ export function open(path, invite, start = Date.now(), planner = decide) {
 const files = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/qrcode.js": "qrcode.js",
   "/rcv/20.png": "rcv/20.png",
   "/rcv/21.png": "rcv/21.png",
   "/rcv/22.png": "rcv/22.png",
@@ -641,9 +653,16 @@ if (import.meta.main) {
           res.statusCode = 429;
           return res.end("Too many enrollments. Try again in one minute.");
         }
-        if (a.invite === invite) accepted++; else attempts++;
+
       }
-      const result = g.act(key, a);
+      let result;
+      try {
+        result = g.act(key, a);
+      } catch (error) {
+        if (publicHost && a.op === 'enroll') attempts++;
+        throw error;
+      }
+      if (publicHost && a.op === 'enroll') accepted++;
       if (result.key !== key)
         res.setHeader(
           "Set-Cookie",
