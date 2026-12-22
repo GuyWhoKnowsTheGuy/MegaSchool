@@ -76,14 +76,13 @@ export const realms = [
 ];
 export const campusOps = [
   "campuses",
+  "billing",
   "claimSchool",
   "peerCode",
   "inspectPeer",
   "endorse",
   "enterRealm",
   "honor",
-  "requestSponsor",
-  "sponsor",
 ];
 export function schoolInfo(id) {
   return realms.find((c) => c.id === id);
@@ -146,16 +145,6 @@ function summary(world, now) {
 function own(world, account) {
   return world?.players.find((v) => v.auth === account.auth);
 }
-function waiting(world, account) {
-  return (
-    world?.players.filter(
-      (v) =>
-        v.auth !== account.auth &&
-        !v.registration.paid &&
-        v.registration.requested,
-    ) ?? []
-  );
-}
 function fresh(account, world, now) {
   const id = world.players.length + 1;
   let name = account.name;
@@ -187,8 +176,8 @@ function fresh(account, world, now) {
 }
 function noticeView(p) {
   if (!p) return;
-  const { due, paid, sponsored, requested } = p.registration;
-  return { due, paid, sponsored, requested };
+  const { due, paid, unit } = p.registration;
+  return { due, paid, unit };
 }
 export function campusView(info, p, tick) {
   const year = info.start + p.grade - 9 + (p.graduated ? 1 : 0);
@@ -217,6 +206,45 @@ export function promote(info, p, tick, check) {
   }
   p.termTick = tick;
   p.termHelp = false;
+}
+// Real Chicago calendar, independent of accelerated school time. No payment credentials.
+const calendar = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", year: "numeric", month: "numeric",
+});
+export function billingMonth(now) {
+  const [month, year] = calendar.format(now).split("/").map(Number);
+  return year * 12 + month - 1;
+}
+export function syncBilling(account, current, now) {
+  const initial = !account.billing;
+  const bill = account.billing ??= { start: current, auto: false, receipts: [] };
+  // Never backfill missed months, even after downtime or re-enabling.
+  if (bill.auto && current >= bill.start && !bill.receipts.some(r => r.month === current)) {
+    bill.receipts.push({ month: current, at: now, unit: bill.unit, auto: true });
+    return true;
+  }
+  return initial;
+}
+function billing(account, a, now, check) {
+  const current = billingMonth(now), bill = account.billing;
+  if (a.action !== undefined) {
+    check(a.current === current, "Month changed. Reopen Billing.");
+    check(["USD", "USDC"].includes(a.unit), "Choose USD or USDC.");
+    if (a.action === "auto") {
+      check(typeof a.enabled === "boolean" && a.enabled !== bill.auto, "Refresh Billing.");
+      bill.auto = a.enabled;
+      bill.unit = a.unit;
+      syncBilling(account, current, now);
+    } else {
+      const months = a.months;
+      check(a.action === "pay" && Array.isArray(months) && months.length &&
+        new Set(months).size === months.length && months.every(m =>
+          Number.isSafeInteger(m) && m >= bill.start && m <= current + 12 &&
+          !bill.receipts.some(r => r.month === m)), "Check your months and try again.");
+      for (const month of months) bill.receipts.push({ month, at: now, unit: a.unit, auto: false });
+    }
+  }
+  return { ...bill, current, now };
 }
 export function campusCommand(root, account, a, now, config, check) {
   check(
@@ -283,7 +311,7 @@ export function campusCommand(root, account, a, now, config, check) {
       delete c.challenge;
     }
   }
-  if (["enterRealm", "honor", "requestSponsor", "sponsor"].includes(a.op)) {
+  if (["enterRealm", "honor"].includes(a.op)) {
     check(info, "Unknown universe.");
     if (a.op === "enterRealm") {
       check(member(claims[info.school]), "School verification required.");
@@ -295,32 +323,15 @@ export function campusCommand(root, account, a, now, config, check) {
       });
       if (!own(world, account)) world.players.push(fresh(account, world, now));
     } else {
-      const world = worlds[info.id];
-      const recipient =
-        a.op === "sponsor" ? waiting(world, account)[0] : own(world, account);
-      check(
-        recipient && !recipient.registration.paid,
-        "No outstanding request.",
-      );
-      const notice = recipient.registration;
-      if (a.op === "requestSponsor") notice.requested = true;
-      else {
-        if (a.op === "sponsor") {
-          check(
-            typeof a.request === "string" && a.request === notice.request,
-            "Refresh sponsorships before confirming.",
-          );
-        }
-        notice.paid = true;
-        notice.at = now;
-        notice.sponsored = a.op === "sponsor";
-        delete notice.requested;
-        delete notice.request;
-      }
-      if (notice.requested) notice.request ??= ticket();
+      const avatar = own(worlds[info.id], account);
+      check(avatar && !avatar.registration.paid, "No outstanding registration.");
+      const unit = a.unit ?? "USD";
+      check(["USD", "USDC"].includes(unit), "Choose USD or USDC.");
+      avatar.registration = { due: avatar.registration.due, paid: true, at: now, unit };
     }
   }
   const out = { schools: {}, worlds: [], reports: {} };
+  if (a.op === "billing") out.billing = billing(account, a, now, check);
   for (const [id, name] of Object.entries(schools)) {
     const c = claims[id];
     out.schools[id] = {
@@ -335,14 +346,11 @@ export function campusCommand(root, account, a, now, config, check) {
   for (const entry of realms) {
     const world = worlds[entry.id],
       avatar = own(world, account);
-    const requests = waiting(world, account);
     out.worlds.push({
       ...entry,
       registration: noticeView(avatar),
       grade: avatar?.grade,
       graduated: avatar?.graduated,
-      waiting: requests.length,
-      request: requests[0]?.registration.request,
     });
     out.reports[entry.id] = summary(world, now);
   }

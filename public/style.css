@@ -457,6 +457,13 @@ dialog[data-handset=finance]{background:#f8f5e9;color:#1c353a;font:500 15px/1.45
 [data-handset=finance] #content button{margin:6px 0;width:100%}
 [data-handset=finance] #content :is(.bankAction,.gold){background:#176251;color:white}
 [data-handset=finance] #content small{display:block;margin-top:8px;text-align:center}
+.billMonth{border:none;box-shadow:none;background:#d9efe4;border-radius:18px;text-align:center;color:#17473e;padding:16px;font-weight:700}
+[data-handset=finance] #content strong{font:750 17px/1.4 system-ui;letter-spacing:normal;text-shadow:none;color:inherit}
+[data-handset=finance] #content .billMonth strong{display:block;font:800 40px/1.25 system-ui;letter-spacing:-1px}
+.billHistory{margin:12px 0;padding:12px 0;border-block:1px solid #17473e33}
+.billHistory summary{cursor:pointer;padding:5px;font-weight:700}
+.billDue{display:block;margin:10px 0;color:inherit}
+[data-handset=finance] #content select:not([hidden]){width:100%;padding:12px;margin:10px 0;font:inherit;border-radius:10px;color:#17473e;background:white}
 .bankTabs{display:grid;grid-template-columns:repeat(4,1fr);padding:8px 6px 12px;background:#fffdf6;border-top:1px solid #e2e1d3}
 .bankTabs button{font-size:13px;padding:6px 2px;background:none}
 .bankTabs [aria-current]{background:#c5f1d8;color:#103e34}

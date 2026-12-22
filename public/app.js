@@ -1139,6 +1139,7 @@ function phone(){
   app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
   grid.lastElementChild.firstElementChild.id='family-app';
   app('Schools','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
+  app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
   el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);

@@ -36,6 +36,12 @@ const { mkdtempSync, mkdirSync } = require("node:fs");
   Object.assign(config, founders);
   g.act(users[0], { op: "campuses" });
   g.close();
+  // This disposable account has three prior unpaid months.
+  const db = new (require("node:sqlite").DatabaseSync)(path);
+  const data = JSON.parse(db.prepare("SELECT body FROM world WHERE id=1").get().body);
+  data.players[0].billing.start -= 3;
+  db.prepare("UPDATE world SET body=? WHERE id=1").run(JSON.stringify(data));
+  db.close();
   const browser = await chromium.launch({ channel: "chrome" });
   const origin = "http://127.0.0.1:4298";
   const server = spawn(process.execPath, ["server.mjs"], {
@@ -84,6 +90,43 @@ const { mkdtempSync, mkdirSync } = require("node:fs");
     await click("School universes");
     await p.getByText("GCHS-v2005", { exact: true }).waitFor();
     await shot("index");
+    await click("All apps");
+    await click("Billing");
+    const visible = text => p.getByText(text, {exact:true}).waitFor();
+    await visible("Payment is based on the honor system. We trust you.");
+    await visible("$1.00");
+    const history = p.getByText("Payment history", {exact:true});
+    const balance = p.getByText("Outstanding balance: $3.00", {exact:true});
+    assert.equal(await balance.isVisible(), false);
+    await shot("billing");
+    await history.tap();
+    await balance.waitFor();
+    await history.tap();
+    await click("Enable Auto-Pay");
+    await click("Cancel");
+    await click("Enable Auto-Pay");
+    await click("Confirm simulation");
+    await balance.waitFor();
+    await visible("Paid · Auto-Pay");
+    assert.equal(await balance.evaluate(e => getComputedStyle(e).textShadow), "none");
+    await shot("billing-auto");
+    await click("Turn off Auto-Pay");
+    await click("Confirm simulation");
+    await visible("Auto-Pay is off");
+    assert.equal(await balance.isVisible(), false);
+    await click("Pay ahead");
+    await click("3 months · $3.00");
+    await click("Confirm simulation");
+    await visible("3 months prepaid");
+    await history.tap();
+    await click("Pay previous balance");
+    await click("Confirm simulation");
+    await visible("3 months prepaid");
+    await history.tap();
+    await visible("No unpaid previous months.");
+    await click("All apps");
+    await click("Schools");
+    await click("School universes");
     for (const [id, device] of [
       ["GCHS-v2005", "Flip phone"],
       ["ETHS-v1975", "Planner"],
@@ -180,19 +223,28 @@ const { mkdtempSync, mkdirSync } = require("node:fs");
     await tap(guest, "Schools");
     await tap(guest, "School universes");
     await tap(guest, "Explore ETHS-v1975");
-    await tap(guest, "Request simulated sponsorship");
-    await guest.getByText("Sponsorship requested", { exact: true }).waitFor();
+    assert.equal(await guest.getByText(/sponsor/i).count(), 0);
+    await tap(guest, "All apps");
+    await tap(guest, "Billing");
+    await tap(guest, "Pay $1");
+    await guest.getByLabel("Simulated currency").selectOption("USDC");
+    await tap(guest, "Confirm simulation");
+    await guest.getByText("Paid", { exact: true }).waitFor();
+    await guest.getByText("Payment history", { exact: true }).tap();
+    await guest.getByText(/1 USDC · Manual/).waitFor();
+    await tap(guest, "Pay ETHS-v1975");
+    await tap(guest, "Confirm simulation");
+    await guest.getByText("ETHS-v1975 · Paid", { exact: true }).waitFor();
     await click("Phone");
     await click("Schools");
     await click("School universes");
     await click("Explore ETHS-v1975");
-    await click("Simulate sponsoring one student");
-    await click("Confirm simulation");
+    assert.equal(await p.getByText(/sponsor/i).count(), 0);
     await click("Annual report");
     await p.getByText("Simulated receipts · $1.00", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "3 universes, 4 Souls, QR endorsements, anonymous sponsorship and reports passed",
+      "3 universes, 4 Souls, QR endorsements, self-only payments and reports passed",
     );
   } finally {
     server.kill();

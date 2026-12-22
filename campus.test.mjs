@@ -8,6 +8,41 @@ const old = "ETHS-v1975",
   now = "ETHS-v2026",
   gchs = "GCHS-v2005",
   day = 86400000;
+test("Billing: current month only by default, voluntary arrears, prepay and account-wide Auto-Pay", () => {
+  const { act, seed, restart, close } = setup();
+  try {
+    seed("ETHS");
+    act(0, "enterRealm", { destination: old });
+    const bill = (days, changes = {}, realm = "Eville") =>
+      act(0, "billing", changes, realm, days * day).campuses.billing;
+    const first = bill(0);
+    assert.equal(first.auto, false);
+    const { current } = bill(63); // Chicago: December 1969 to March 1970
+    assert.equal(current, first.current + 3);
+    const pay = { current, action: "pay", months: [current], unit: "USD" };
+    assert.equal(bill(63, pay).receipts.length, 1);
+    assert.throws(() => bill(63, pay));
+    assert.throws(() => bill(63, { ...pay, months: [current-1,current-1] }));
+    assert.throws(() => bill(63, { ...pay, months: [current+13] }));
+    assert.throws(() => bill(63, { ...pay, current: current-1 }));
+    const enable = { current, action: "auto", enabled: true, unit: "USDC" };
+    assert.equal(bill(63, enable, old).receipts.length, 1);
+    bill(63, { ...pay, months: [current+1,current+2] });
+    restart();
+    assert.equal(bill(100).receipts.length, 3);
+    const next = bill(160, {}, old);
+    assert.equal(next.receipts.length, 4);
+    assert.equal(next.receipts.at(-1).unit, "USDC");
+    assert.equal(next.receipts.at(-1).month, next.current);
+    assert.ok(next.receipts.every(r=>r.month>=current));
+    bill(160, { ...enable, current: next.current, enabled: false });
+    assert.equal(bill(200).receipts.length, 4);
+    assert.equal(bill(200, { ...pay, current: bill(200).current, months:[first.current] }).receipts.length, 5);
+    assert.equal(act(1, "billing", {}, "Eville", 200*day).campuses.billing.receipts.length, 0);
+    assert.equal(act(0).me.billing, undefined);
+    assert.equal(act(0).me.account.balance, -200);
+  } finally { close(); }
+});
 function setup() {
   const path = mkdtempSync(tmpdir() + "/eras-") + "/world.sqlite";
   const founders = {};
@@ -172,19 +207,18 @@ test("Four account Souls, private per-world progress, calendars and historic enr
     close();
   }
 });
-test("Honor-only simulated payments and sponsorships never grant admission; no real remittance", () => {
+test("Virtual school fees are self-only; no sponsorship or admission by payment", () => {
   const { act, seed, close } = setup();
   try {
     seed("ETHS");
     act(0, "enterRealm", { destination: old });
-    assert.throws(() => act(5, "sponsor", { destination: old }));
-    act(0, "requestSponsor", { destination: old });
+    assert.throws(() => act(0, "requestSponsor", { destination: old }));
     assert.throws(() => act(5, "enterRealm", { destination: old, paid: true }));
     const before = act(0, "campuses").campuses;
-    const request = act(5, "campuses").campuses.worlds.find(
-      (q) => q.id === old,
-    ).request;
-    const result = act(5, "sponsor", { destination: old, request }).campuses;
+    const view = act(5, "campuses").campuses.worlds.find(q => q.id === old);
+    assert.equal("waiting" in view || "request" in view, false);
+    assert.throws(() => act(5, "honor", { destination: old }));
+    const result = act(0, "honor", { destination: old }).campuses;
     assert.equal(result.reports[old][0].gross, 100);
     assert.equal(result.reports[old][0].allocated, 50);
     assert.equal(result.reports[old][0].remitted, 0);

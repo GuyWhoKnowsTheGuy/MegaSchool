@@ -186,58 +186,112 @@ export function campusUI({
         "small",
         `${school.kind} · ${school.founder ? "Admin-confirmed founder" : "Peer endorsed"} · Simulation`,
       );
-      el("p", honorary);
-      if (!info.registration)
-        el(
-          "p",
-          "One time per universe, due 30 real days after entry. This is separate from Eville school dollars. No debt or automatic charge.",
-        );
+      if (!info.registration) {
+        el("p", honorary);
+        el("small", "Once per universe for lifetime access. Due 30 real days after entry, separate from school dollars. No automatic charge.");
+      }
       const active = state().campus?.id === id;
       if (!active)
         btn(info.registration ? "Resume " + id : "Start freshman year", () =>
           changeWorld(id),
         ).className = "gold";
       else btn("View school year", yearbook).className = "gold";
-      if (info.registration) {
-        const notice = info.registration;
-        el(
-          "small",
-          notice.paid
-            ? notice.sponsored
-              ? "Simulated sponsorship received"
-              : "Simulated fee recorded"
-            : `Voluntary target · ${new Date(notice.due).toLocaleDateString()}`,
-        );
-        if (!notice.paid) {
-          btn("Simulate my payment", () =>
-            confirmPayment("honor", info, refresh),
-          );
-          if (notice.requested) el("p", "Sponsorship requested");
-          else
-            btn("Request simulated sponsorship", () =>
-              fetchView("requestSponsor", { destination: id }, refresh),
-            );
-        }
-      }
-    }
-    if (info.waiting) {
-      el("p", `${info.waiting} anonymous request(s) in this universe.`);
-      btn("Simulate sponsoring one student", () =>
-        confirmPayment("sponsor", info, refresh),
-      );
+      if (info.registration) btn("Billing", billing);
     }
     btn("Annual report", () => report(data, info));
   }
-  function confirmPayment(op, info, refresh) {
-    page("Simulation only");
-    el(
-      "p",
-      `${op === "sponsor" ? "Sponsor an anonymous player" : "Mark your own enrollment"} in ${info.id} for one simulated dollar? No funds will move.`,
+  function billing() {
+    handset("Billing", "finance");
+    fetchView("billing", {}, renderBilling);
+  }
+  function monthName(m) {
+    return new Date(Date.UTC(Math.floor(m / 12), m % 12, 1)).toLocaleDateString(
+      "en-US", { month: "long", year: "numeric", timeZone: "UTC" },
     );
-    btn("Confirm simulation", () =>
-      fetchView(op, { destination: info.id, request: info.request }, refresh),
-    );
-    btn("Cancel", () => fetchView("campuses", {}, refresh));
+  }
+  function renderBilling(data) {
+    handset("Billing", "finance");
+    const { start, current, auto, receipts, unit, now } = data.billing;
+    const paid = new Map(receipts.map(r => [r.month, r]));
+    const prior = [], future = [];
+    for (let m = current - 1; m >= start; m--) if (!paid.has(m)) prior.push(m);
+    for (let m = current + 1; m <= current + 12; m++) if (!paid.has(m)) future.push(m);
+    const total = months => money(months.length * 100);
+    const amount = months => {
+      const n = months.length;
+      return `${n} month${n === 1 ? "" : "s"} · ${total(months)}`;
+    };
+    function confirm(title, args, detail, school = false) {
+      handset(title, "finance");
+      el("p", detail);
+      el("small", "Simulation only. No funds will move.");
+      const currency = el("select", "");
+      currency.setAttribute("aria-label", "Simulated currency");
+      for (const code of ["USD", "USDC"]) el("option", code, currency);
+      currency.value = unit || "USD";
+      currency.hidden = args.enabled === false;
+      btn("Confirm simulation", () => {
+        const payload = { ...args, current, unit: currency.value };
+        if (school) fetchView("honor", payload, billing);
+        else fetchView("billing", payload, renderBilling);
+      }).className = "gold";
+      btn("Cancel", billing);
+    }
+    const pay = months => confirm("Review payment", {action:"pay", months},
+      `${amount(months)} · ${months.map(monthName).join(", ")}`);
+    function outstanding(parent) {
+      el("strong", `Outstanding balance: ${total(prior)}`, parent).className = "billDue";
+      btn("Pay previous balance", () => pay(prior), parent);
+    }
+    if (auto && prior.length) outstanding();
+    const receipt = paid.get(current);
+    const hero = el("section", "");
+    hero.className = "billMonth";
+    el("div", monthName(current), hero);
+    el("strong", "$1.00", hero);
+    el("div", receipt ? (receipt.auto ? "Paid · Auto-Pay" : "Paid") : "This month", hero);
+    el("p", "Payment is based on the honor system. We trust you.");
+    el("small", "Simulation only · No real payments");
+    if (!receipt) btn("Pay $1", () => pay([current])).className = "gold";
+    const prepaid = 12 - future.length;
+    if (prepaid) el("small", `${prepaid} month${prepaid === 1 ? "" : "s"} prepaid`);
+    if (future.length) btn("Pay ahead", () => {
+      handset("Pay ahead", "finance");
+      el("p", "Future months only, starting " + monthName(future[0]) + ".");
+      for (let n = 1; n <= future.length; n++) {
+        const months = future.slice(0, n);
+        btn(amount(months), () => pay(months));
+      }
+      btn("Cancel", billing);
+    });
+    const history = el("details", "");
+    history.className = "billHistory";
+    el("summary", "Payment history", history);
+    if (!prior.length) el("p", "No unpaid previous months.", history);
+    if (!auto && prior.length) outstanding(history);
+    for (const m of prior) btn(`${monthName(m)} · Pay $1`, () => pay([m]), history);
+    for (const r of [...receipts].reverse()) {
+      const date = new Date(r.at).toLocaleDateString("en-US", { timeZone: "America/Chicago" });
+      el("p", `${monthName(r.month)} · 1 ${r.unit} · ${r.auto ? "Auto-Pay" : "Manual"} · ${date}`, history);
+    }
+    el("small", auto ? `Auto-Pay is on · 1 ${unit}/month` : "Auto-Pay is off");
+    const toggle = auto ? "Turn off Auto-Pay" : "Enable Auto-Pay";
+    btn(toggle, () => confirm(toggle, {action:"auto", enabled:!auto}, auto ?
+      "Stop future monthly simulations. Paid months stay covered." :
+      `${receipt ? "This month is covered." : "Pay this month now."} Then 1 USD or 1 USDC each new Chicago calendar month. Skip prepaid months. Never pay past months or school fees automatically. Turn off anytime.`));
+    const schools = data.worlds.filter(w => w.registration);
+    if (schools.length) el("h3", "Virtual schools · One-time fees");
+    for (const {id, registration: reg} of schools) {
+      if (reg.paid) {
+        el("p", `${id} · Paid`);
+        el("small", `1 ${reg.unit || "USD"} · Lifetime access`);
+      } else {
+        const date = new Date(reg.due).toLocaleDateString("en-US", {timeZone:"America/Chicago"});
+        el(now > reg.due ? "strong" : "p", `${id} · $1 · ${now > reg.due ? "Overdue" : "Due"} ${date}`);
+        btn("Pay " + id, () => confirm("Lifetime access", { destination:id },
+          `${id} · $1 once. Access never depends on payment.`, true));
+      }
+    }
   }
   function report(data, info) {
     page("Annual report");
@@ -357,5 +411,5 @@ export function campusUI({
     }
     btn("School universes", index);
   }
-  return { index, inspect, yearbook };
+  return { index, inspect, yearbook, billing };
 }

@@ -1,5 +1,5 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
-import { campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
+import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -460,6 +460,7 @@ function command(w, key, a, now, root, info, account, extra) {
   check(p, "Invite needed");
   const t = w.tick;
   const identity=account || p;
+  if (a.op === 'enroll') syncBilling(identity, billingMonth(now), now);
   if (info && info.era==='paper') {
     check(a.op!=='familyText' || (a.thread!=='Family' && !p.room && p.x===p.locker.x && p.y===3),'Send individual letters at your locker.');
     check(a.op!=='familyCall' || p.room===3,'Use the office landline.');
@@ -534,7 +535,7 @@ function command(w, key, a, now, root, info, account, extra) {
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   if (info && a.op==='help')p.termHelp=true;
   w.online.set(p.id, now);
-  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, ...me } = p;
+  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, billing, ...me } = p;
   // Older saves can still contain the retired Auto style. Never offer it as an instruction.
   me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
   if (!p.account || p.account.acknowledged) {
@@ -640,6 +641,10 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
   function act(key,a,now=Date.now()){
     const root=load(),accounts=new Map(root.players.map(p=>[p.auth,p]));
     let changed=sync(root,root,null,now,accounts);
+    const current = billingMonth(now);
+    for (const player of root.players) {
+      if (syncBilling(player, current, now)) changed = true;
+    }
     for(const [id,world] of Object.entries(root.realms??{})){
       changed=sync(root,world,schoolInfo(id),now,accounts)||changed;
     }
