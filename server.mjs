@@ -21,7 +21,18 @@ const rooms = [
   "Cafeteria",
   "Office",
   "Science lab",
+  "Gymnasium", "Locker room", "Field house", "Courtyard",
+  "Library", "Homeroom", "Math room", "Computer lab",
+  "Makerspace", "Music room", "Auditorium", "Newsroom",
+  "Student commons", "School store", "Market", "Venture center",
 ];
+const hall = {
+  min: -32, max: 48,
+  wings: ["Athletics", "Academic wing", "Sunbeam Hall", "Creative wing", "Student plaza"],
+  signs: ["ART", "LUNCH", "OFFICE", "LAB", "GYM", "LOCKERS", "FIELD", "GARDEN",
+    "LIBRARY", "CLASS", "MATH", "CODE", "MAKE", "MUSIC", "STAGE", "PRESS",
+    "COMMONS", "STORE", "MARKET", "VENTURE"],
+};
 const periods = ["Homeroom", "Studio", "Lunch", "Clubs", "Lab", "Free time"];
 function clock(t) {
   return {
@@ -33,7 +44,8 @@ function clock(t) {
       String(Math.floor((t % 8) * 7.5)).padStart(2, "0"),
   };
 }
-const doors = [2, 6, 10, 14];
+// Keep original room IDs and tile coordinates stable for existing saves.
+const doors = [0,-32,-16,16,32].flatMap(start => [2,6,10,14].map(x => start+x));
 function move(p, dx, dy) {
   check(
     Number.isInteger(dx) &&
@@ -46,7 +58,7 @@ function move(p, dx, dy) {
     Object.assign(p, { room: doors.indexOf(x) + 1, x: 8, y: 8 });
   else if (y === 10 && p.room && x === 8)
     Object.assign(p, { x: doors[p.room - 1], room: 0, y: 3 });
-  else if (x >= 0 && x < 17 && y >= 3 && y <= 9 && !blocked(p.room, x, y))
+  else if (x >= (p.room ? 0 : hall.min) && x <= (p.room ? 16 : hall.max) && y >= 3 && y <= 9 && !blocked(p.room, x, y))
     Object.assign(p, { x, y });
 }
 const blocked = (room, x, y) =>
@@ -118,6 +130,22 @@ const students = [
     "rescued seedlings",
     "New leaves already!",
   ],
+  ["Ace",5,8,5,"Our relay team needs a timekeeper. Can you call the splits?","timed the relay","New personal best!"],
+  ["Rue",6,8,6,"A jersey is missing its number. Can you stitch it back?","repaired a jersey","Number nine is back!"],
+  ["Blair",7,8,4,"Can you help chalk the starting line before practice?","marked the track","Ready, set, go!"],
+  ["Ivy",8,8,6,"The pollinator garden is dry. Help me carry water?","watered the garden","Look at those bees!"],
+  ["Quill",9,8,5,"Someone returned a book with a map tucked inside. Help me find the owner?","returned a map","It belonged to the librarian."],
+  ["Ash",10,8,6,"A new student needs a desk. Can you help clear one?","prepared a desk","Now everyone has a seat."],
+  ["Delta",11,8,4,"My graph is upside down. Check the axes with me?","checked a graph","That explains the negative slope!"],
+  ["Byte",12,8,6,"Our game freezes when you hit pause. Test the new build?","tested a game","Pause and resume both work!"],
+  ["Gale",13,8,5,"STEAM Punks needs a lighter kart. Try a cardboard model?","built a kart model","The axles turn!"],
+  ["Reed",14,8,6,"Can you clap the opening beat for me?","rehearsed a song","We finally came in together."],
+  ["Sol",15,8,4,"Can you help focus the lights for the debate?","focused the lights","Both lecterns are lit."],
+  ["Ink",16,8,6,"The Fourth Estate needs a second source. Check this quote?","verified a quote","Caught a typo before we went to press!"],
+  ["Zee",17,8,6,"Can you help hang a club fair banner?","hung a banner","Everyone can see it from the hall."],
+  ["June",18,8,5,"Would you count the new sketchbooks?","counted stock","The delivery is complete."],
+  ["Mint",19,8,6,"Can you help me set prices for the student market?","made price tags","Our stall is ready."],
+  ["Lark",20,8,4,"The Side Hustlers are rehearsing pitches. Can you be our audience?","reviewed a pitch","Next stop: General Co-op!"],
 ];
 function npcs(t) {
   return students.map(([name, room, x, y, line, task, thanks], i) => ({
@@ -200,6 +228,8 @@ function route(p, q, avoid) {
     ]) {
       const v = { ...u, first: u.first || dir };
       move(v, ...dir);
+      // Side rooms have a single exit. No route needs an unrelated room.
+      if (v.room && v.room !== p.room && v.room !== q.room) continue;
       if (v.room !== avoid || u.room === avoid) todo.push(v);
     }
   }
@@ -398,6 +428,7 @@ function command(w, key, a, now) {
       me,
       rooms,
       doors,
+      hall,
       choices,
       periods,
       ...clock(t),

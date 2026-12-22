@@ -22,6 +22,7 @@ const { once } = require("node:events");
         throw Error("startup failed");
       }),
     ]);
+    require("node:fs").mkdirSync("data/screens",{recursive:true});
     const page = await browser.newPage({
       hasTouch: true,
       isMobile: true,
@@ -136,6 +137,27 @@ const { once } = require("node:events");
     await tap(252, 156);
     await until((p) => p.x === 10 && p.y === 6);
     await action.filter({ hasText: "Wave to Fern" }).waitFor();
+    await touch('touchStart',398,156);
+    await until(p=>p.x>=21);
+    await touch('touchEnd');
+    const east=await stationary();
+    await page.getByText('◆ Creative wing').waitFor();
+    await page.screenshot({path:'data/screens/east-wing.png'});
+    // The camera centers on the avatar beyond the main hall.
+    await tap(204+(22-east.x)*24,40);
+    await until(p=>p.room===14);
+    await page.getByText('◆ Music room').waitFor();
+    await tap(204,232);await until(p=>!p.room && p.x===22);
+    await page.waitForTimeout(300);
+    await touch('touchStart',8,86);
+    await until(p=>p.x<12);await until(p=>p.x<1);
+    await until(p=>p.x<=-6);await touch('touchEnd');
+    const west=await stationary();
+    await page.getByText('◆ Academic wing').waitFor();
+    await tap(204+(-6-west.x)*24,40);
+    await until(p=>p.room===11);
+    await page.getByText('◆ Math room').waitFor();
+    await page.screenshot({path:'data/screens/math-room.png'});
     assert.deepEqual(errors, []);
     console.log(
       "Hold, drag, release, cancel, fixed Phone, contextual actions and wave passed",

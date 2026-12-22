@@ -305,7 +305,8 @@ function greeting(q) {
   return (q.mode === 'NPC' ? 'Talk to ' : 'Wave to ') + q.name;
 }
 function board() {
-  if (s.me.room === 3) return clubs();
+  if ([3,13,16,17].includes(s.me.room)) return clubs();
+  if ([19,20].includes(s.me.room)) return coop();
   show('Bell schedule');
   s.periods.forEach((p, i) => el('article', `${8 + i}:00 · ${p}`));
 }
@@ -319,7 +320,7 @@ function actions() {
   if (room && x === 8 && y >= 8)
     list.push(['Exit to hall', () => { target = {room,x:8,y:9,exit:'ArrowDown'}; }]);
   if (room && y === 3 && Math.abs(x-8) <= 2)
-    list.push([room === 3 ? 'View clubs' : 'Bell schedule', board]);
+    list.push([[3,13,16,17].includes(room) ? 'View clubs' : [19,20].includes(room) ? 'General Co-op' : 'Bell schedule', board]);
   return list;
 }
 function interact() {
@@ -346,7 +347,8 @@ function render() {
   $("username").textContent = p.name;
   $("grade").textContent = gradeLabel(p.grade);
   $("status").textContent = modeLabel(p.mode);
-  $("location").textContent = "◆ " + s.rooms[p.room];
+  const wing=Math.min(s.hall.wings.length-1, Math.floor((p.x-s.hall.min)/16));
+  $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : s.hall.wings[wing]);
   $("hint").textContent =
     p.mode === "AI"
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
@@ -402,7 +404,7 @@ function updatePartner() {
   conversation.partner = q;
   const map = $("map"), scale = map.clientWidth/map.width;
   const overlap = q.x === s.me.x && q.y === s.me.y;
-  const x = q.x*24 + (overlap ? 2 : 12), y = Math.min(q.y,s.me.y)*24 - 4;
+  const x = q.x*24 - camera + (overlap ? 2 : 12), y = Math.min(q.y,s.me.y)*24 - 4;
   const {box} = conversation.window;
   const top = y*scale - box.offsetHeight - 13;
   const bottom = (Math.max(q.y,s.me.y)*24+23)*scale + 13;
@@ -597,12 +599,14 @@ document.addEventListener("visibilitychange", stop);
 
 // Search the current room only. Door transitions need one final outward step.
 function direction(p, goal) {
-  const open = [{ x: p.x, y: p.y }], seen = new Set([p.y * 17 + p.x]);
+  const min = p.room ? 0 : s.hall.min, max = p.room ? 16 : s.hall.max;
+  const width = max-min+1;
+  const open = [{ x: p.x, y: p.y }], seen = new Set([p.y * width + p.x]);
   for (const tile of open) {
     if (tile.x === goal.x && tile.y === goal.y) return tile.first;
     for (const [key, [dx, dy]] of Object.entries(keys)) {
-      const x = tile.x + dx, y = tile.y + dy, id = y * 17 + x;
-      if (x < 0 || x >= 17 || y < 3 || y > 9 || seen.has(id)) continue;
+      const x = tile.x + dx, y = tile.y + dy, id = y * width + x;
+      if (x < min || x > max || y < 3 || y > 9 || seen.has(id)) continue;
       if (p.room && (y === 5 || y === 8) &&
           ((x >= 2 && x <= 5) || (x >= 11 && x <= 14))) continue;
       seen.add(id);
@@ -635,6 +639,16 @@ let explored = 0, lastMapFrame;
 function mapVisible() {
   return s?.me.mode === 'Live' && !document.hidden && !dialog.open && !conversation && !$('play').hidden;
 }
+// The hall scrolls in world pixels. Preserve the original central view around spawn.
+let camera=0, cameraRoom;
+function follow(p) {
+  const targetX=p.room ? 0 : 24*Math.max(s.hall.min, Math.min(s.hall.max-16,
+    p.x<2 ? Math.max(p.x-8, (p.x-2)*3) : p.x>14 ? Math.min(p.x-8, (p.x-14)*3) : 0));
+  const old=camera;
+  camera = cameraRoom!==p.room || Math.abs(targetX-camera)<3 ? targetX : Math.round(camera+(targetX-camera)*0.24);
+  cameraRoom=p.room;
+  if (old!==camera) updatePartner();
+}
 function frame(t) {
   if (s?.me.reflection?.firstPrompt && mapVisible()) {
     if (lastMapFrame !== undefined) explored += Math.min(250, t - lastMapFrame);
@@ -644,7 +658,8 @@ function frame(t) {
     if (held && !busy && t - last > 150) step(held);
     if (target && !busy && t - last > 115) walk();
     revealTurn(t);
-    paint($("map"), s, t, target, conversation?.partner);
+    follow(s.me);
+    paint($("map"), s, t, target, conversation?.partner, camera);
   }
   requestAnimationFrame(frame);
 }
@@ -1161,7 +1176,7 @@ surface.onpointerdown = e => {
   const rect=surface.getBoundingClientRect();
   const {x,y,room}=s.me;
   const g=gesture={id:e.pointerId, room, x:e.clientX, y:e.clientY,
-    originX:rect.left+surface.clientLeft+(x*24+12)*surface.clientWidth/surface.width,
+    originX:rect.left+surface.clientLeft+(x*24+12-camera)*surface.clientWidth/surface.width,
     originY:rect.top+surface.clientTop+(y*24+12)*surface.clientHeight/surface.height};
   if (mapVisible()) g.timer=setTimeout(()=>{
     if (gesture!==g || !mapVisible()) return;
@@ -1189,7 +1204,7 @@ function tapMap(e) {
   if (!s || dialog.open) return;
   if (conversation) return revealTurn(Infinity);
   const map = $("map"), rect = map.getBoundingClientRect();
-  const x = (e.clientX - rect.left - map.clientLeft) * map.width / map.clientWidth,
+  const x = camera + (e.clientX - rect.left - map.clientLeft) * map.width / map.clientWidth,
     y = (e.clientY - rect.top - map.clientTop) * map.height / map.clientHeight;
   const {room, mode} = s.me;
   if (room && y < 70 && x >= 130 && x <= 278) {

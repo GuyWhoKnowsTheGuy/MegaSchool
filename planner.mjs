@@ -4,7 +4,9 @@ export const choices = {
   goal: ["Help", "Connect", "Explore"],
   social: ["New faces", "Familiar faces", "Solo"],
   conflict: ["Ask me", "Step away"],
-  avoid: ["None", "Hall", "Art", "Food", "Civics", "Science"],
+  avoid: ["None", "Hall", "Art", "Food", "Civics", "Science",
+    "Gymnasium", "Locker room", "Field house", "Courtyard", "Library", "Homeroom", "Math room", "Computer lab",
+    "Makerspace", "Music room", "Auditorium", "Newsroom", "Student commons", "School store", "Market", "Venture center"],
 };
 export const defaults = {
   ...Object.fromEntries(Object.entries(choices).map(([k, v]) => [k, v[0]])),

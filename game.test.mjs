@@ -408,3 +408,28 @@ test("Legacy migration preserves clubs and does not fabricate elections or retro
   assert.equal(s.coop.elapsed, 0);
   h.close();
 });
+test('Standalone school wings: all doors round trip, hallway boundaries and saves survive', () => {
+  const path=db(); let g=open(path,'test-only',0), time=0;
+  const {key,state}=g.act('',enroll,0);
+  const {doors,rooms,hall}=state;
+  assert.equal(doors.length,20);
+  assert.deepEqual(doors.slice(0,4),[2,6,10,14]);
+  let p=state.me;
+  const move=(dx,dy)=>p=g.act(key,{op:'move',dx,dy},time+=125).state.me;
+  for(let i=0;i<3;i++)move(0,-1);
+  for(const x of [...doors].sort((a,b)=>a-b)){
+    const n=Math.abs(x-p.x);
+    for(let i=0;i<n;i++)move(Math.sign(x-p.x),0);
+    assert.equal(p.x,x);
+    move(0,-1);assert.equal(p.room,doors.indexOf(x)+1);
+    assert.ok(state.students.some(q=>q.room===p.room),rooms[p.room]);
+    move(0,1);move(0,1);
+    assert.deepEqual([p.room,p.x,p.y],[0,x,3]);
+  }
+  for(let i=0;i<5;i++)move(1,0);
+  assert.equal(p.x,hall.max);
+  for(let i=0;i<hall.max-hall.min+3;i++)move(-1,0);
+  assert.equal(p.x,hall.min);
+  g.close();g=open(path,'test-only',time);
+  assert.equal(g.act(key,{},time).state.me.x,hall.min);g.close();
+});

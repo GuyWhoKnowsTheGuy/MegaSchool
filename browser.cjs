@@ -299,8 +299,9 @@ const { chromium } = require("playwright"),
       assert.deepEqual([me.room,me.x,me.y], [room,x,y]);
     };
     await arrive(0,9,6);
-    await tap(36, 204);
-    await arrive(0,1,8);
+    // Stay inside the central camera zone so Kit is visible before tapping.
+    await tap(60, 204);
+    await arrive(0,2,8);
     assert.equal(await page.locator("#pad").count(), 0);
     const kit = (await state()).students.find(q => q.name === "Kit");
     await tap(kit.x * 24 + 12, kit.y * 24 + 10);

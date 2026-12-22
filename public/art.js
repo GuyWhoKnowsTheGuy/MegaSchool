@@ -116,15 +116,38 @@ function locker(x, i) {
   r(x + 1, 61, 14, 3, "#326082");
   if (i % 3 === 0) r(x + 3, 35, 6, 7, paper);
 }
-function hall(room, rooms) {
+const themes = ['#257f71','#4269aa','#db5961','#874691','#bf5b28'];
+const headlines = ['','✦ SUNRISE ✦','NOODLE DAY','★ VOTE ★','BEAN LAB',
+  'HOME  24 : 21  AWAY','TEAM EVILLE','TRACK & FIELD','BEE GARDEN',
+  'QUIET ZONE','WELCOME • 6TH','Y = MX + B','> HELLO WORLD',
+  'STEAM PUNKS','SOUND CHECK','DEBATE NIGHT','THE FOURTH ESTATE',
+  'CLUB FAIR','SUPPLIES','STUDENT STALLS','THE SIDE HUSTLERS'];
+function hall(room, rooms, layout, doors) {
+  if (!room) {
+    layout.wings.forEach((name,i)=>{
+      const left=(layout.min+i*16)*24;
+      const width=i===4 ? 408 : 384;
+      r(left,0,width,72,['#85d5bc','#a6cced','#ffc278','#dab4e9','#ffbc8d'][i]);
+      r(left,0,width,5,ink);
+      r(left,46,width,26,themes[i]);r(left,66,width,6,ink);
+      r(left,130,width,55,ink);r(left,133,width,49,themes[i]);
+      for(const y of [136,177])r(left,y,width,2,gold);
+      for(let x=left+12;x<left+width;x+=24)r(x-2,155,4,4,'#ffffff44');
+      box(left+123,208,138,19,ink);label(name.toUpperCase(),left+192,221,paper,10);
+      if(i)label('◀',left+132,221,gold);
+      if(i<4)label('▶',left+252,221,gold);
+    });
+    plant(layout.min*24+11,86);plant(layout.max*24+12,86);
+  } else {
   r(0, 0, 408, 72, "#ffc278");
   r(0, 0, 408, 7, ink);
   r(0, 7, 408, 3, pink);
   r(0, 46, 408, 26, "#bf6756");
   r(0, 66, 408, 6, ink);
+  }
   if (!room) {
-    for (let i = 0; i < 4; i++) {
-      let x = 60 + 96 * i;
+    for (let i = 0; i < doors.length; i++) {
+      const x = doors[i]*24+12;
       locker(x - 42, i);
       locker(x + 24, i + 1);
       locker(x + 40, i);
@@ -133,8 +156,8 @@ function hall(room, rooms) {
       r(x - 13, 25, 26, 16, "#83dbdf");
       r(x - 12, 25, 4, 16, paper);
       r(x + 9, 49, 4, 3, gold);
-      box(x - 25, 5, 50, 14, [gold, "#86e7c4", "#ff9683", "#b2bafa"][i]);
-      label(["ART", "LUNCH", "OFFICE", "LAB"][i], x, 15);
+      box(x - 25, 5, 50, 14, [gold, "#86e7c4", "#ff9683", "#b2bafa"][i%4]);
+      label(layout.signs[i], x, 15);
       r(x - 18, 72, 36, 6, "#c47754");
       label("▲", x, 78, paper);
     }
@@ -143,10 +166,10 @@ function hall(room, rooms) {
     windowPane(338);
     windowPane(80);
     windowPane(283);
-    box(137, 10, 134, 49, "#226465");
+    box(137, 10, 134, 49, room>4 ? themes[Math.floor((doors[room-1]+32)/16)] : "#226465");
     label(rooms[room], 204, 29, paper, 12);
     label(
-      ["", "✦ SUNRISE ✦", "NOODLE DAY", "★ VOTE ★", "BEAN LAB"][room],
+      headlines[room],
       204,
       45,
       gold,
@@ -158,6 +181,7 @@ function hall(room, rooms) {
       for (const y of [120, 192]) {
         r(x + 4, y + 12, 90, 13, "#85534866");
         box(x, y, 96, 22, "#b55746");
+        if (room > 4) { fixture(room,x,y); continue; }
         box(x, y - 3, 96, 19, room === 2 ? "#75bfbc" : "#f29651");
         r(x + 2, y, 92, 2, "#ffe09d");
         for (let i = 0; i < 3; i++) {
@@ -171,14 +195,40 @@ function hall(room, rooms) {
     label("▼ HALL", 204, 236, gold);
   }
 }
+function fixture(room,x,y) {
+  // Keep furniture aligned with the server's four blocked footprints.
+  box(x,y-3,96,21,['#82d6cd','#f89568','#9298e7','#f0cc80'][room%4]);
+  if(room===15){
+    for(let i=0;i<8;i++) box(x+2+i*12,y-5,10,20,'#bd3e62');
+    return;
+  }
+  for(let i=0;i<4;i++){
+    const u=x+i*23+4;
+    if(room===8)plant(u+9,y+2);
+    else if(room===6){box(u,y-10,18,26,teal);r(u+5,y-6,8,2,ink);r(u+12,y+2,2,5,gold)}
+    else if(room===9 || room===18){
+      for(let j=0;j<4;j++)box(u+j*5,y-4+(i+j)%5,5,18,[pink,teal,gold,paper][(j+i)%4]);
+    }else if([12,16,20].includes(room)){
+      box(u,y-9,18,16,ink);r(u+2,y-7,14,11,teal);r(u+4,y-5,9,2,paper);r(u+3,y+9,12,4,ink);
+    }else if(room===14){
+      for(let j=0;j<5;j++){box(u+j*4,y,5,13,paper);if(j!==2)r(u+2+j*4,y,2,7,ink)}
+    }else if(room===17 || room===19){
+      r(u-4,y-9,24,7,i%2?pink:paper);box(u,y+1,17,12,i%2?gold:teal);
+    }else if(room===13){box(u,y,17,10,teal);box(u+1,y+6,7,7,ink);box(u+12,y+6,7,7,ink)}
+    else if(room===5 || room===7){box(u+2,y,14,14,'#ff8542');r(u+8,y,2,14,ink);r(u+2,y+6,14,2,ink)}
+    else {box(u,y,17,13,paper);label(room===11?'π':'A',u+8,y+10)}
+  }
+}
 const pos = new Map();
 // Keep the saved mode and wire protocol compatible with existing worlds.
 export const modeLabel = (mode) => mode === "AI" ? "Auto" : mode;
 
-export function paint(canvas, s, now, target, partner) {
+export function paint(canvas, s, now, target, partner, offset=0) {
   c = canvas.getContext("2d");
   const p = s.me;
-  for (let i = 0; i < 17; i++)
+  c.save();c.translate(-offset,0);
+  const start=Math.floor(offset/24);
+  for (let i = start; i <= start+17; i++)
     for (let j = 3; j < 10; j++) {
       let x = i * 24,
         y = j * 24;
@@ -187,20 +237,7 @@ export function paint(canvas, s, now, target, partner) {
       r(x, y, 1, 24, "#ebbc86");
       r(x + 3, y + 3, 6, 1, paper);
     }
-  if (!p.room) {
-    r(0, 130, 408, 55, "#9d4259");
-    r(0, 133, 408, 49, "#db5961");
-    for (let y of [136, 177]) r(0, y, 408, 2, gold);
-    for (let x = 12; x < 408; x += 24) {
-      r(x - 3, 154, 6, 6, "#ed7370");
-      r(x - 1, 152, 2, 10, "#ed7370");
-    }
-    for (let x of [12, 394]) {
-      plant(x, 82);
-      plant(x, 215);
-    }
-  }
-  hall(p.room, s.rooms);
+  hall(p.room,s.rooms,s.hall,s.doors);
   if (target && target.room === p.room) {
     const x = target.x * 24 + 12, y = target.y * 24 + 12;
     for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
@@ -229,19 +266,20 @@ export function paint(canvas, s, now, target, partner) {
       walking ? Math.round(Math.sin(now / 48)) : 0,
       other && {x: other.x - q.x || (other.y === q.y ? (q === p ? -1 : 1) : 0), y: other.y - q.y},
     );
-    if (other) continue;
+    if (other || x < offset || x >= offset+408) continue;
     let text =
         q === p
           ? "YOU · " + modeLabel(q.mode).toUpperCase()
           : q.name + (q.mode === "NPC" ? "" : ` · ${modeLabel(q.mode)}`),
       width = text.length * 5 + 6,
-      ax = Math.min(406 - width / 2, Math.max(width / 2 + 2, x));
+      ax = Math.min(offset+406 - width / 2, Math.max(offset+width / 2 + 2, x));
     if (q === p && y < 220) y += 40;
     box(ax - width / 2, y - 31, width, 12, q === p ? gold : ink);
     label(text, ax, y - 22, q === p ? ink : paper, 8);
     if (q.mode === "NPC" && p.helped[q.id] === s.day)
       label("♥", x + 10, y - 9, pink, 12);
   }
+  c.restore();
 }
 // Prologue: use the same palette and actors as the playable hall.
 export function stage(canvas, scene, speaker, t) {

@@ -20,6 +20,10 @@ Open http://localhost:4173 in Chrome. Use the invite printed in your terminal, a
 3. Tap **Phone** to open General Co-op, Clubs, Notebook, Soul, Auto or Schedule. **All apps** returns to the launcher; × returns to school. Open **Clubs** to explore STEAM Punks, The Fourth Estate and The Side Hustlers or create a club immediately. Join, paint a tile, open **Election**, run before nominations close or rank candidates. Watch **How voting works** before your first vote. Refresh results after a minute and try **Follow My Vote**. Another invited adult can vote in a separate browser profile. Avatars show Live, Auto or Away; untagged classmates are scripted NPCs.
 4. **General Co-op** is independent of clubs. Enroll for dividends or pitch a business. Try team shirts for athletes at $12. Sell a batch, then review an optional equity offer. Earnings offset registration automatically. See **Who controls the money?** for the two trusts.
 
+## Explore Eville Middle
+
+Hold left from Sunbeam Hall for the academic and athletics wings, or right for the creative wing and student plaza. Follow the floor signs and tap a door. The camera tracks your student; rooms open back onto the same corridor. Every new room has a classmate with a task. Boards in the makerspace, newsroom and commons lead to Clubs; the market and venture center lead to General Co-op. The other new boards display the schedule. Reload after an update to receive the new map and controls. `node movement-browser.cjs` checks touch steering, contextual actions, scrolling and doors on a phone-sized viewport.
+
 ## Development and Railway
 
 Use one active checkout for all changes. The Railway development service deploys from GitHub `GuyWhoKnowsTheGuy/MegaSchool` on `main`, not from a separate deployment folder. Run `node --test` and `node browser.cjs` before publishing. Verify the deployed commit and served assets after a push. Keep local and hosted worlds separate; never commit a database, an invite or a deployment snapshot.
