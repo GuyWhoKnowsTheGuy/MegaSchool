@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "./server.mjs";
+import { discoveries } from "./public/halls.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,6 +90,7 @@ test("meet Pico, help once and visit the studio", () => {
   assert.equal(doIt("talk", { id: "Pico" }).me.friends.Pico, 1);
   assert.equal(doIt("help", { id: "Pico" }).me.ledger[0].actor, "Live");
   assert.throws(() => doIt("help", { id: "Pico" }));
+  for (let i = 0; i < 9; i++) doIt("move", { dx:0, dy:-1 });
   for (let i = 0; i < 6; i++) doIt("move", { dx: -1, dy: 0 });
   for (let i = 0; i < 3; i++) doIt("move", { dx: 0, dy: -1 });
   assert.equal(doIt("move", { dx: 0, dy: -1 }).me.room, 1);
@@ -112,13 +114,13 @@ test("offline representative follows preferences and stops at approval, even acr
   g.act(key, { op: "mode", mode: "AI" }, 0);
   g.close();
   const next = open(path, "test-only", 0),
-    p = next.act(key, {}, 160000).state.me;
+    p = next.act(key, {}, 250000).state.me;
   assert.equal(p.ledger.at(-1).with, "Tansy");
   assert.equal(p.ledger[0].actor, "AI");
   assert.ok(p.pending);
   assert.ok(p.progress > 0);
-  assert.throws(() => next.act(key, { op: "move", dx: 0, dy: 1 }, 160000));
-  const other = next.act("", { ...enroll, name: "Moss" }, 160000).state;
+  assert.throws(() => next.act(key, { op: "move", dx: 0, dy: 1 }, 250000));
+  const other = next.act("", { ...enroll, name: "Moss" }, 250000).state;
   assert.ok(!JSON.stringify(other).includes("Kindness"));
   assert.equal(other.people[0].mode, "AI");
   next.close();
@@ -440,7 +442,7 @@ test('Standalone school wings: all doors round trip, hallway boundaries and save
   assert.deepEqual(doors.slice(0,4),[2,6,10,14]);
   let p=state.me;
   const move=(dx,dy)=>p=g.act(key,{op:'move',dx,dy},time+=125).state.me;
-  for(let i=0;i<3;i++)move(0,-1);
+  for(let i=0;i<12;i++)move(0,-1);
   for(const x of [...doors].sort((a,b)=>a-b)){
     const n=Math.abs(x-p.x);
     for(let i=0;i<n;i++)move(Math.sign(x-p.x),0);
@@ -470,6 +472,7 @@ test('Locker access is local, private, persistent and rejects replayed or forged
   const store={item:'Sketchbook',from:'bag',to:'shelf'};
   assert.throws(()=>act('locker',store));
   act('help',{id:'Pico'});
+  for(let i=0;i<9;i++)act('move',{dx:0,dy:-1});
   for(let i=0;i<Math.abs(loc.x-8);i++)act('move',{dx:Math.sign(loc.x-8),dy:0});
   for(let i=0;i<3;i++)act('move',{dx:0,dy:-1});
   assert.equal(act('locker',store).locker.items.Sketchbook,'shelf');
@@ -616,32 +619,68 @@ test('South loop: walk down from spawn, meet a second entrance and return throug
   const g=open(':memory:','test-only',0),{key}=g.act('',enroll,0);
   let t=0,p;
   function walk(dx,dy,n){for(let i=0;i<n;i++)p=g.act(key,{op:'move',dx,dy},t+=125).state.me}
-  walk(0,1,10);assert.equal(p.y,16);
+  walk(0,1,4);assert.equal(p.y,19);
   walk(1,0,6);assert.equal(p.x,10,'locker wall blocks walking');
-  walk(0,1,6);walk(1,0,4);walk(0,-1,1);
+  walk(0,1,3);walk(1,0,4);walk(0,-1,1);
   assert.equal(p.room,4);walk(0,1,2);
   assert.deepEqual([p.room,p.x,p.y],[0,14,22]);
   walk(1,0,10);walk(0,-1,16);assert.deepEqual([p.x,p.y],[24,6]);g.close();
 });
+test('Phone map: discovering south retains only a previously visited legacy main entrance',()=>{
+  const path=db(),g=open(path,'test-only',0);
+  const legacy=g.act('',enroll,0).key;
+  const fresh=g.act('',{...enroll,name:'Moss'},0).key;
+  g.close();
+  const raw=new DatabaseSync(path),w=JSON.parse(raw.prepare('SELECT body FROM world').get().body);
+  delete w.players[0].trail;
+  w.players[0].visited=[4];
+  raw.prepare('UPDATE world SET body=?').run(JSON.stringify(w));raw.close();
+  const game=open(path,'test-only',0);
+  let t=0;
+  function entrances(key){
+    let state;
+    for(const [dx,dy,n] of [[0,1,7],[1,0,6],[0,-1,1]])
+      for(let i=0;i<n;i++)state=game.act(key,{op:'move',dx,dy},t+=125).state;
+    assert.equal(state.me.room,4);
+    return discoveries(state).places.filter(p=>p.room===4).map(p=>p.y);
+  }
+  try {
+    assert.deepEqual(entrances(fresh),[22]);
+    assert.deepEqual(entrances(legacy),[3,22]);
+  } finally { game.close(); }
+});
 test('Phone map: Auto reveals only walked locations, private across reload and peers',()=>{
   const path=db(),g=open(path,'test-only',0,({options})=>options.find(o=>o.room===2));
   const {key,state}=g.act('',enroll,0);
-  assert.deepEqual(state.me.trail,['8,6']);
+  assert.deepEqual(state.me.trail,['8,15']);
   const peer=g.act('',{...enroll,name:'Moss'},0);
   g.act(key,{op:'soul',soul:{...state.me.soul,walk:true}},0);
   g.act(key,{op:'mode',mode:'AI'},0);g.close();
   const again=open(path,'test-only',0,({options})=>options.find(o=>o.room===2));
-  const me=again.act(key,{},70000).state.me;
+  const me=again.act(key,{},160000).state.me;
   assert.ok(me.trail.includes('6,3'));assert.ok(me.visited.includes(2));
   assert.ok(!me.trail.includes('8,23'));
-  const view=again.act(peer.key,{},70000).state;
-  assert.deepEqual(view.me.trail,['8,6']);assert.equal(view.people[0].trail,undefined);again.close();
-  const restart=open(path,'test-only',0);assert.deepEqual(restart.act(key,{},70000).state.me.trail,me.trail);restart.close();
+  const view=again.act(peer.key,{},160000).state;
+  assert.deepEqual(view.me.trail,['8,15']);assert.equal(view.people[0].trail,undefined);again.close();
+  const restart=open(path,'test-only',0);assert.deepEqual(restart.act(key,{},160000).state.me.trail,me.trail);restart.close();
 });
 test('Four-way crossing connects Center Hall with Studio Hall, ending at a wall',()=>{
   const g=open(':memory:','test-only',0),{key}=g.act('',enroll,0);
   let t=0,p;
   function go(dx,dy,n){for(let i=0;i<n;i++)p=g.act(key,{op:'move',dx,dy},t+=125).state.me}
-  go(0,1,8);go(1,0,23);assert.deepEqual([p.x,p.y],[28,14]);
+  go(0,-1,1);go(1,0,23);assert.deepEqual([p.x,p.y],[28,14]);
   go(-1,0,4);go(0,1,6);assert.deepEqual([p.x,p.y],[24,20]);g.close();
+});
+test('New students arrive at the four-way crossing beside Pico and can walk each way',()=>{
+  for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+    const g=open(':memory:','test-only',0),{key,state}=g.act('',enroll,0);
+    const {x,y}=state.me;
+    assert.deepEqual([x,y],[8,15]);
+    g.act(key,{op:'talk',id:'Pico'},0);
+    for(let i=1;i<=5;i++){
+      const p=g.act(key,{op:'move',dx,dy},i*100).state.me;
+      assert.deepEqual([p.x,p.y],[x+i*dx,y+i*dy]);
+    }
+    g.close();
+  }
 });

@@ -258,7 +258,8 @@ test("A different walkable plan per era, distinct rooms, private clubs, separate
         t = 0;
       const move = (dx, dy) =>
         (p = act(0, "move", { dx, dy }, dest, (t += 100)).me);
-      for (let i = 0; i < 3; i++) move(0, -1);
+      assert.deepEqual([p.x,p.y],[8,15]);
+      for (let i = 0; i < 12; i++) move(0, -1);
       for (const x of [...start.doors].sort((a, b) => a - b)) {
         const steps = Math.abs(x - p.x);
         for (let j = 0; j < steps; j++) move(Math.sign(x - p.x), 0);

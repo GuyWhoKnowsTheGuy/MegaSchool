@@ -98,15 +98,31 @@ const { once } = require("node:events");
       assert.deepEqual([a.room, a.x, a.y], [b.room, b.x, b.y]);
       return b;
     }
-    await page.keyboard.down('ArrowDown');await until(p=>p.y>=15);await page.keyboard.up('ArrowDown');
+    await page.getByText('◆ Cross Hall', {exact:true}).waitFor();
+    await page.screenshot({path:'data/screens/crossroads.png'});
+    const checkLockers=async()=>{
+      const banks=await map.evaluate(canvas=>{
+        const ctx=canvas.getContext('2d');
+        // Both walls, away from the center opening, need locker-blue doors.
+        return [0,canvas.height-72].map(y=>{
+          const pixels=ctx.getImageData(0,y,canvas.width,72).data;
+          let count=0;
+          for(let i=0;i<pixels.length;i+=4)if(pixels[i+2]>pixels[i]+75)count++;
+          return count;
+        });
+      });
+      assert.ok(banks.every(count=>count>500),JSON.stringify(banks));
+    };
+    await checkLockers();
+    await page.keyboard.down('ArrowDown');await until(p=>p.y>=18);await page.keyboard.up('ArrowDown');
     const mid=await stationary();assert.equal(mid.x,8);
     await page.getByText('◆ Center Hall').waitFor();
     await page.screenshot({path:'data/screens/center-hall.png'});
-    await tap(204,224);await until(p=>p.y>=mid.y+3);await stationary();
+    await tap(204,260);await until(p=>p.y>=mid.y+3);await stationary();
     await page.keyboard.down('ArrowDown');await until(p=>p.y>=23);await page.keyboard.up('ArrowDown');
     await stationary();await page.getByText('◆ South Hall').waitFor();
     await page.screenshot({path:'data/screens/south-hall.png'});
-    await tap(348,54);await until(p=>p.room===4);
+    await checkLockers();await tap(348,94);await until(p=>p.room===4);
     const click=label=>page.getByRole('button',{name:label,exact:true}).tap();
     await phone.tap();await click('Maps');
     const atlas=page.locator('#atlas');await atlas.waitFor();
@@ -123,6 +139,7 @@ const { once } = require("node:events");
     const bounds=await atlas.boundingBox(),unit=(bounds.width-18)/81;
     await page.touchscreen.tap(bounds.x+bounds.width/2-4*unit,bounds.y+bounds.height/2-11*unit-14);
     await click('Walk here · Locker #1');await until(p=>!p.room&&p.y===3&&p.x===p.locker.x);
+    await stationary();await checkLockers();await page.screenshot({path:'data/screens/main-lockers.png'});
     await page.reload();await map.waitFor();await phone.tap();await click('Maps');
     await click('Walk to Science lab');await until(p=>p.y>10);await page.keyboard.press('ArrowLeft');
     const stopped=await stationary();assert.equal(stopped.room,0);

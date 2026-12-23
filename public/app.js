@@ -796,7 +796,7 @@ function follow(p) {
   const targetX=p.room ? 0 : 24*Math.max(s.hall.min, Math.min(s.hall.max-16,
     p.x<2 ? Math.max(p.x-8, (p.x-2)*3) : p.x>14 ? Math.min(p.x-8, (p.x-14)*3) : 0));
   const old=camera, oldY=cameraY;
-  const destY=p.room || p.y<=7 ? 0 : Math.min(19,p.y-5)*24;
+  const destY=p.room ? 0 : Math.max(0,Math.min(17,p.y-6))*24;
   cameraY=cameraRoom!==p.room || Math.abs(destY-cameraY)<3 ? destY : Math.round(cameraY+(destY-cameraY)*0.24);
   camera = cameraRoom!==p.room || Math.abs(targetX-camera)<3 ? targetX : Math.round(camera+(targetX-camera)*0.24);
   cameraRoom=p.room;
@@ -856,7 +856,7 @@ function wallpaper(){
 function hallName(p){
   if(p.y<=9)return wingName(p.x);
   if(p.y>=22)return 'South Hall';
-  if(p.y>=13&&p.y<=15&&p.x>=-12&&p.x<=28&&!spines.some(col=>Math.abs(col-p.x)<=2))return 'Cross Hall';
+  if(p.y>=13&&p.y<=17&&p.x>=-12&&p.x<=28)return 'Cross Hall';
   return ['West Hall','Library Hall','Center Hall','Studio Hall','East Hall'][spines.findIndex(col=>Math.abs(col-p.x)<=2)];
 }
 function wingName(x) {

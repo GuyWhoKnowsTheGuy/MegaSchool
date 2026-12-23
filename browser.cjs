@@ -303,10 +303,15 @@ const { chromium } = require("playwright"),
       const {me} = await state();
       assert.deepEqual([me.room,me.x,me.y], [room,x,y]);
     };
+    await arrive(0,9,15);
+    for(let i=0;i<9;i++){
+      await page.keyboard.press('ArrowUp');await page.waitForTimeout(170);
+    }
     await arrive(0,9,6);
     // Stay inside the central camera zone so Kit is visible before tapping.
-    await tap(60, 204);
-    await arrive(0,2,8);
+    await page.waitForTimeout(300);
+    await tap(60, 156);
+    await arrive(0,2,6);
     assert.equal(await page.locator("#pad").count(), 0);
     const kit = (await state()).students.find(q => q.name === "Kit");
     await tap(kit.x * 24 + 12, kit.y * 24 + 10);
@@ -339,7 +344,7 @@ const { chromium } = require("playwright"),
     await page.waitForTimeout(400);
     await arrive(0,stopped.x,stopped.y);
     assert.ok(stopped.x < 16);
-    await tap(204,156);
+    await tap(204,156-Math.max(0,stopped.y-6)*24);
     await arrive(0,8,6);
     console.log("Touch routes, classmate, board, exits, retarget and keyboard cancel passed");
     await click("Phone"); await click("Clubs");

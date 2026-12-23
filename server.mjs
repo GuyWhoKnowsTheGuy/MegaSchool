@@ -1,5 +1,5 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
-import {floor,entrance,outside} from './public/halls.js';
+import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
 import { adminRoutes } from './admin.mjs';
@@ -100,8 +100,8 @@ const students = [
   [
     "Pico",
     0,
-    7,
-    6,
+    crossing.x-1,
+    crossing.y,
     "The bell broke! Can you tap the rhythm while I fix the chime?",
     "tested the bell",
     "It rings in tune now!",
@@ -459,8 +459,7 @@ function command(w, key, a, now, root, info, account, extra) {
       name: a.name,
       look: a.look,
       room: 0,
-      x: 8,
-      y: 6,
+      ...crossing,
       mode: "Live",
       grade: 6,
       age: 11,

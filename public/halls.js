@@ -1,8 +1,9 @@
 // AGPL-3.0-only • Coordinates shared by collision, camera, discovery and routing.
+export const crossing = Object.freeze({x:8,y:15});
 export const spines = [-22,-8,8,24,36];
 export function floor(x,y) {
   if (x < -32 || x > 48) return false;
-  return (x>=-12 && x<=28 && y>=13 && y<=15) ||
+  return (x>=-12 && x<=28 && y>=13 && y<=17) ||
     (y>=3 && y<=9) || (y>=22 && y<=26) ||
     (y>9 && y<22 && spines.some(col=>Math.abs(x-col)<=2));
 }

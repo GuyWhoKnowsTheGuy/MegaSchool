@@ -1,3 +1,4 @@
+import {crossing} from './public/halls.js';
 // AGPL-3.0-only. Independent adult simulation; these are not institutional records.
 import { randomBytes } from "node:crypto";
 import { society } from "./society.mjs";
@@ -156,8 +157,7 @@ function fresh(account, world, now) {
     name,
     look: account.look,
     room: 0,
-    x: 8,
-    y: 6,
+    ...crossing,
     mode: "Live",
     grade: 9,
     age: 14,

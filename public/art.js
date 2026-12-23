@@ -126,61 +126,12 @@ const headlines = ['','✦ SUNRISE ✦','NOODLE DAY','★ VOTE ★','BEAN LAB',
   'CLUB FAIR','SUPPLIES','STUDENT STALLS','THE SIDE HUSTLERS'];
 function hall(room, rooms, layout, doors) {
   const era=layout.era;
-  const hue={paper:'#89522f',flip:'#206348',modern:'#213e6a'}[era];
-  if (!room) {
-    layout.wings.forEach((name,i)=>{
-      const left=(layout.min+i*16)*24;
-      const width=i===4 ? 408 : 384;
-      r(left,0,width,72,['#85d5bc','#a6cced','#ffc278','#dab4e9','#ffbc8d'][i]);
-      r(left,0,width,5,ink);
-      r(left,46,width,26,themes[i]);r(left,66,width,6,ink);
-      r(left,130,width,55,ink);r(left,133,width,49,hue||themes[i]);
-      if(era){
-        for(let x=left;x<left+width;x+=24){
-          r(x,0,24,66,era==='flip'?'#aa6044':'#884b3f');
-          for(let y=0;y<66;y+=6){r(x,y,24,1,'#d99976');r(x+y%12,y,1,6,'#d99976')}
-          if(era==='paper'){r(x,135,2,45,'#d28e55');r(x,142,24,1,gold)}
-        }
-        box(left+22,209,76,17,hue);label(layout.school,left+60,221,paper,10);
-      }
-      for(const y of [136,177])r(left,y,width,2,gold);
-      for(let x=left+12;x<left+width;x+=24)r(x-2,155,4,4,'#ffffff44');
-      box(left+123,208,138,19,ink);label(name.toUpperCase(),left+192,221,paper,10);
-      if(i)label('◀',left+132,221,gold);
-      if(i<4)label('▶',left+252,221,gold);
-    });
-    plant(layout.min*24+11,86);plant(layout.max*24+12,86);
-  } else {
   r(0, 0, 408, 72, "#ffc278");
   r(0, 0, 408, 7, ink);
   r(0, 7, 408, 3, pink);
   r(0, 46, 408, 26, "#bf6756");
   r(0, 66, 408, 6, ink);
-  }
-  if (!room) {
-    for (let i = 0; i < doors.length; i++) {
-      const x = doors[i]*24+12;
-      locker(x - 42, i,era);
-      locker(x + 24, i + 1,era);
-      locker(x + 40, i,era);
-      if(layout.school==='ETHS'){
-        // Stylized stepped stone surrounds, not a building survey.
-        for(const side of [-1,1]){
-          for(let y=18;y<72;y+=9)box(x+side*22-3,y,7,9,'#e6c796');
-          for(let k=0;k<3;k++)r(x+side*(22-5*k)-4,15-4*k,9,6,'#f4d9a6');
-        }
-      }
-      box(x - 20, 18, 40, 55, hue||"#945047");
-      box(x - 15, 22, 30, 50, "#482f4b");
-      r(x - 13, 25, 26, 16, "#83dbdf");
-      r(x - 12, 25, 4, 16, paper);
-      r(x + 9, 49, 4, 3, gold);
-      box(x - 25, 5, 50, 14, era ? (era==="modern"?"#fc984a":paper) : [gold, "#86e7c4", "#ff9683", "#b2bafa"][i%4]);
-      label(layout.signs[i], x, 15);
-      r(x - 18, 72, 36, 6, "#c47754");
-      label("▲", x, 78, paper);
-    }
-  } else {
+  {
     windowPane(25);
     windowPane(338);
     windowPane(80);
@@ -246,48 +197,68 @@ const pos = new Map();
 // Keep the saved mode and wire protocol compatible with existing worlds.
 export const modeLabel = (mode) => mode === "AI" ? "Auto" : mode;
 
-// Wall panels face the path. Leave the five intersections completely open.
-function crossroads(s,start,top){
+// One set of walls for every wing. Only draw along exposed floor edges.
+function hallway(s,start){
   const era=s.hall.era;
-  for(let i=start-2;i<=start+19;i++){
-    if(i<s.hall.min||i>s.hall.max)continue;
-    const x=i*24, n=Math.abs(i);
-    function panel(y){
-      c.save();c.translate(x,y-17);c.scale(1.5,1);locker(0,n,era);c.restore();
-      box(x+4,y+16,16,10,paper);label(300+n,x+12,y+24,ink,8);
-    }
-    if(!floor(i,10)){
-      panel(240);
-      if(floor(i,14)){
-        box(x,289,24,23,teal);r(x,292,24,2,gold);
-        panel(384);
+  const color={paper:'#945b3b',flip:'#28674e',modern:'#30588e'}[era]||teal;
+  function bank(x,y,number){
+    box(x,y,24,54,ink);
+    c.save();c.translate(x,y-15);c.scale(1.5,1);locker(0,number,era);c.restore();
+    box(x+3,y+18,18,10,paper);label(number,x+12,y+26,ink,8);
+    r(x,y+51,24,2,gold);
+  }
+  function doorway(x,y,index){
+    box(x-13,y-70,50,70,color);
+    box(x-8,y-55,40,55,'#985448');box(x-3,y-51,30,51,'#482f4b');
+    r(x,y-47,24,16,'#83dbdf');r(x+2,y-47,4,16,paper);r(x+20,y-20,4,3,gold);
+    box(x-15,y-68,54,14,gold);label(s.hall.signs[index],x+12,y-58);
+    r(x-6,y,36,6,'#c47754');label('▲',x+12,y+6,paper);
+  }
+  for(let i=Math.max(s.hall.min,start-2);i<=Math.min(s.hall.max,start+19);i++){
+    const x=i*24,n=i-s.hall.min;
+    for(const [row,bottom] of [[3,9],[13,17],[22,26]]){
+      if(!floor(i,row))continue;
+      if(!floor(i,row-1)){
+        const index=s.doors.indexOf(i);
+        if(index>=0&&(row===3||row===22&&south.includes(i)))doorway(x,row*24,index);
+        else {
+          // Narrow banks next to classroom doors leave room for their frames.
+          const doors=row===3?s.doors:row===22?south:[];
+          const left=doors.includes(i-1),right=doors.includes(i+1);
+          if(left||right){
+            c.save();c.translate(x+(left?13:0),row*24-54);c.scale(.46,1);
+            bank(0,0,100+row*10+n);c.restore();
+          }else if(row===13){
+            c.save();c.translate(x,row*24-36);c.scale(1,36/54);
+            bank(0,0,100+row*10+n);c.restore();
+          }else bank(x,row*24-54,100+row*10+n);
+        }
+      }
+      if(!floor(i,bottom+1)){
+        // Opposing walls share the space between corridors.
+        const edge=(bottom+1)*24;
+        c.save();c.translate(x,edge);
+        if(row===13)c.scale(1,26/54);
+        if(row===3&&floor(i,13))c.scale(1,36/54);
+        bank(0,0,500+row*10+n);c.restore();
       }
     }
-    if(top<120)continue;
-    panel(648);
-    if(!floor(i,21)&&!south.some(col=>Math.abs(col-i)<=1))panel(479);
-    if(south.includes(i)){
-      const idx=s.doors.indexOf(i);
-      box(x-24,456,72,72,themes[Math.floor(idx/4)]);
-      box(x-8,472,40,56,'#945047');box(x-3,476,30,52,ink);
-      r(x,480,24,16,'#83dbdf');r(x+2,480,4,16,paper);r(x+20,508,4,3,gold);
-      box(x-20,459,64,14,gold);label(s.hall.signs[idx],x+12,469);
-      label('▲',x+12,536);
-    }
   }
-  for(const col of spines){
+  for(const [index,col] of spines.entries()){
     const mid=col*24+12;
-    if(floor(col+3,14)){
-      box(mid-41,342,82,14,teal);label('◀ CROSS HALL ▶',mid,352,paper);
+    for(const [row,name] of [[6,s.hall.wings[index]],[15,'Cross Hall'],[24,'South Hall']]){
+      if(row===15&&!floor(col+3,row))continue;
+      const y=row*24-40;
+      box(mid-52,y,104,16,color);label(name.toUpperCase(),mid,y+12,paper,10);
+      r(mid-48,y+3,3,10,gold);r(mid+45,y+3,3,10,gold);
     }
-    for(const y of [230,548]){box(mid-19,y-7,38,13,teal);label(y===230?'▼ S':'▲ N',mid,y+3,paper)}
     for(let j=10;j<=21;j++)for(const side of [-1,1]){
       if(floor(col+side*3,j))continue;
       const x=mid+(side<0?-96:60),y=j*24;
-      box(x,y,36,24,era==='paper'?'#ae8047':j%2?'#5fbab0':'#43a29e');
+      box(x,y,36,24,era?color:j%2?'#5fbab0':'#43a29e');
       r(x+3,y+2,30,2,'#98edd7');
       for(let k=0;k<3;k++)r(x+5,y+6+3*k,6,1,ink);
-      box(x+14,y+6,18,10,paper);label(400+spines.indexOf(col)*24+(side>0?12:0)+j,x+23,y+14,ink,8);
+      box(x+14,y+6,18,10,paper);label(800+index*24+(side>0?12:0)+j,x+23,y+14,ink,8);
       r(x+7,y+16,4,4,ink);r(x+8,y+16,1,3,gold);
     }
   }
@@ -295,11 +266,13 @@ function crossroads(s,start,top){
 export function paint(canvas, s, now, target, partner, offset=0, top=0) {
   c = canvas.getContext("2d");
   const p = s.me;
+  const height=p.room?240:312;
+  if(canvas.height!==height)canvas.height=height;
   c.save();c.translate(-offset,-top);
-  if(!p.room)r(offset,top,408,240,"#403454");
+  if(!p.room)r(offset,top,408,height,"#403454");
   const start=Math.floor(offset/24);
   for (let i = start; i <= start+17; i++)
-    for (let j = Math.max(3,Math.floor(top/24)); j <= Math.floor(top/24)+10; j++) {
+    for (let j = Math.max(3,Math.floor(top/24)); j <= Math.floor(top/24)+height/24; j++) {
       if(!p.room&&!floor(i,j))continue;
       let x = i * 24,
         y = j * 24;
@@ -309,8 +282,8 @@ export function paint(canvas, s, now, target, partner, offset=0, top=0) {
       r(x, y, 1, 24, "#ebbc86");
       r(x + 3, y + 3, 6, 1, paper);
     }
-  hall(p.room,s.rooms,s.hall,s.doors);
-  if(!p.room)crossroads(s,start,top);
+  if(p.room)hall(p.room,s.rooms,s.hall,s.doors);
+  else hallway(s,start);
   if(!p.room && p.locker){
     const x=p.locker.x*24+12;
     box(x-10,17,20,49,{Blue:'#4c9cde',Mint:'#71d4ba',Coral:'#ff8675',Plum:'#b795eb'}[p.locker.theme]);
@@ -354,7 +327,7 @@ export function paint(canvas, s, now, target, partner, offset=0, top=0) {
           : q.name + (q.mode === "NPC" ? "" : ` · ${modeLabel(q.mode)}`),
       width = text.length * 5 + 6,
       ax = Math.min(offset+406 - width / 2, Math.max(offset+width / 2 + 2, x));
-    if (q === p && y-top < 220) y += 40;
+    if (q === p && y-top < height-20) y += 40;
     box(ax - width / 2, y - 31, width, 12, q === p ? gold : ink);
     label(text, ax, y - 22, q === p ? ink : paper, 8);
     if (q.mode === "NPC" && p.helped[q.id] === s.day)

@@ -86,7 +86,7 @@ const { once } = require("node:events");
         await page.waitForTimeout(60);
       }
       assert.fail(
-        "Did not reach destination: " + JSON.stringify(await post(page)),
+        "Did not reach destination: " + JSON.stringify(((p)=>[p.room,p.x,p.y])(await post(page))),
       );
     }
     async function stationary() {
@@ -97,6 +97,11 @@ const { once } = require("node:events");
       assert.deepEqual([a.room, a.x, a.y], [b.room, b.x, b.y]);
       return b;
     }
+    async function northToMain(p){
+      for(let i=0;i<9;i++)await post(p,{op:'move',dx:0,dy:-1}).then(()=>p.waitForTimeout(90));
+    }
+    await page.keyboard.down('ArrowUp');await until(p=>p.y<=6);await page.keyboard.up('ArrowUp');
+    await stationary();
     await touch("touchStart", 398, 155);
     await until((p) => p.x >= 11);
     await action.waitFor({ state: "hidden" });
@@ -123,13 +128,13 @@ const { once } = require("node:events");
     await page.getByText("Exit to hall", { exact: true }).tap();
     await until((p) => p.room === 0);
     const peer = await browser.newPage();
-    await enroll(peer, "Fern");
+    await page.waitForTimeout(280);
     await tap(204, 180);
     await until((p) => p.x === 8 && p.y === 7);
-    await page.waitForTimeout(130);
+    await enroll(peer, "Fern");await northToMain(peer);
     await page.keyboard.press("ArrowUp");
     await until((p) => p.x === 8 && p.y === 6);
-    await page.getByText("Nearby (2)", { exact: true }).tap();
+    await page.getByText("Wave to Fern", {exact:true}).waitFor();
     await page.getByText("Wave to Fern", { exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector("dialog").open);
     await page.waitForTimeout(200);
