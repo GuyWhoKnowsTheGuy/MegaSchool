@@ -120,5 +120,15 @@ export function privateSchools(db,{check,checkName,fresh,play,tick}) {
     if(changed)save(s);return {state};
   }
   function advance(){for(const s of all())if(s.world.players.length && tick(s))save(s);}
-  return {admin,handle,advance};
+  function summary(live){
+    return all().map(s=>{
+      const {id,name,members}=describe(s);
+      const count=state=>members.filter(m=>m.state===state).length;
+      return {id,name,count:count('approved')+count('suspended'),live:live(id,s.world.players),
+        pending:count('pending'),consent:count('consent'),issued:count('issued'),
+        requests:members.filter(m=>m.reviewAt||m.deleteAt).length,
+        revision:hash(JSON.stringify(members.map(m=>[m.id,m.state,m.reviewAt,m.deleteAt])))};
+    });
+  }
+  return {admin,handle,advance,summary};
 }

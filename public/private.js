@@ -28,7 +28,7 @@ async function post(path,data){
   const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   if(!r.ok){
     if(r.status===401)location.reload();
-    throw Error((await r.text())||'Access unavailable. Ask your administrator.');
+    throw Object.assign(Error((await r.text())||'Access unavailable. Ask your administrator.'),{status:r.status});
   }
   return r.json();
 }
@@ -59,51 +59,19 @@ const notice=[
 const witness='I personally verified in person that the signing adult is this child’s parent or legal guardian and witnessed their informed consent to notice v1. I have checked the required privacy safeguards before authorizing an invitation.';
 const labels={issued:'Link issued',consent:'Awaiting verification',verified:'Verified',pending:'Awaiting approval',approved:'Enrolled',suspended:'Suspended',withdrawn:'Consent withdrawn',revoked:'Revoked',expired:'Expired'};
 const state=m=>labels[m.state]||m.state;
-const manage=(op,fields={})=>post('/admin/private',{op,...fields});
-export async function directory(selected){
-  const {schools}=await manage('list');
-  if(document.querySelector('section').hidden)return;
-  root.replaceChildren();el('small','PRIVATE SCHOOLS · ADMIN ONLY');
-  const box=el('div','');
-  for(const s of schools)button(s.name,()=>directory(s.id),box);
-  const s=schools.find(x=>x.id===selected);if(!s)return;
-  const school=s.id;
-  el('h2',s.name);
-  el('p','Not listed · No billing · Resettable. To play here yourself, use a 13+ invite in this browser, then approve it. Your public game stays separate.');
-  const links=el('div','');
-  for(const [kind,label] of [['student','Invite 13+'],['guardian','Invite guardian']])button(label,async()=>{
-    const link=await manage('invite',{school,kind});await directory(school);
-    if(!document.querySelector('section').hidden)displayLink(root,school,link,s.name+' · '+(kind==='guardian'?'Guardian':'13+'));
-  },links);
-  const back=el('a','Open my school session');back.href='/p/'+school+'/';back.target='_blank';back.rel='noopener';
-  for(const m of [...s.members].reverse()){
-    const card=el('article','');
-    el('strong',`${m.name||'Invite '+m.id.slice(0,6)} · ${m.kind} · ${state(m)}`,card);
-    if(m.expires)el('small',m.acceptedAt?'Redeemed '+date(m.acceptedAt):'Expires '+date(m.expires),card);
-    const act=async(op,extra={})=>{await manage(op,{school,id:m.id,...extra});await directory(school)};
-    if(m.guardian){
-      const parent=s.members.find(x=>x.id===m.guardian);
-      el('p',`Guardian: ${parent.name} · Signed by ${m.signature} on ${date(m.signedAt)} · Notice v${m.notice}`,card);
-      const details=el('details','',card);el('summary','Consent record',details);
-      for(const text of [...notice,guardianStatement,agreement])el('p',text,details);
-      if(m.verifiedAt)el('p',`${m.verifiedBy} · ${m.method} · ${date(m.verifiedAt)}. ${witness}`,details);
-      if(m.reviewAt)el('strong','Review requested '+date(m.reviewAt),card);
-      if(m.deleteAt)el('strong','Deletion requested '+date(m.deleteAt),card);
-      if(m.withdrawnAt)el('p','Withdrawn '+date(m.withdrawnAt),card);
-      if(m.state==='consent')button('Verify '+m.name,()=>confirm(`${m.signature} → ${m.name}\n${witness}`)&&act('verify',{witness:true}),card);
-    }
-    if(m.approvedAt)el('p','Approved by '+m.approvedBy+' · '+date(m.approvedAt),card);
-    if(m.state==='pending')button('Approve '+m.name,()=>confirm(`I verified ${m.name} is the intended ${m.kind} and eligible for ${s.name}. Admit now?`)&&act('approve'),card);
-    if(['pending','issued'].includes(m.state))button('Revoke',()=>act('revoke'),card);
+export {notice,guardianStatement,agreement,witness,state,displayLink,date};
+let waitTimer;
+async function waitForAdmission(){
+  if(document.hidden){waitTimer=setTimeout(waitForAdmission,2000);return;}
+  try{
+    const data=await access('status');
+    if(data.state==='approved'){location.replace('game');return;}
+    if(data.state!=='pending'){await status();return;}
+  }catch(e){
+    if(e.status===403){heading('Access unavailable');el('p','Ask your administrator for another invitation.');return}
   }
-  const danger=el('details','');el('summary','Reset school',danger);
-  el('p','Permanently clears this school, including invitations, consent records, requests, students and progress. Resolve outstanding requests first.',danger);
-  button('Reset '+s.name,async()=>{
-    if(prompt('Type the exact school name to erase: '+s.name)!==s.name)return;
-    await manage('reset',{school,confirm:s.name});await directory();
-  },danger);
+  waitTimer=setTimeout(waitForAdmission,2000);
 }
-
 const schoolId=location.pathname.split('/')[2];
 const access=(op,fields={})=>post('access',{op,...fields});
 function heading(name){root.replaceChildren();document.title=name+' · Mega School';el('h1',name)}
@@ -143,12 +111,14 @@ async function children(){
   }
 }
 async function status(){
+  clearTimeout(waitTimer);
   const data=await access('status');
   heading(data.name);el('strong',data.alias+' · '+state(data));
   if(data.state==='approved'){
     button('Enter school',()=>location.assign('game'));
     if(data.kind==='guardian')button('My Children',children);
   }else{
+    if(data.state==='pending')waitTimer=setTimeout(waitForAdmission,2000);
     el('p','Keep this page or bookmark it. Return in this same browser.');button('Check admission',status);
   }
 }
@@ -173,7 +143,7 @@ async function entry(){
     catch(e){problem(e);send.disabled=false}
   };
 }
-if(schoolId){
+if(schoolId && location.pathname.startsWith('/p/')){
   window.onpageshow=()=>entry().catch(()=>{heading('Access unavailable');el('p','Check your invitation or ask the administrator.');button('Retry',()=>location.reload())});
-  window.onpagehide=()=>root.replaceChildren();
+  window.onpagehide=()=>{clearTimeout(waitTimer);root.replaceChildren()};
 }

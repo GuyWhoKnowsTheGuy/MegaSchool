@@ -716,10 +716,16 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       return {state:{...state,privateSchool:s.name,guardian:member.kind==='guardian',first},changed:changed||first||!!a.op};
     },
   });
-  return { act, schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin), close: () => db.close() };
+  return { act, schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary), close: () => db.close() };
 }
 const files = {
   "/admin": "admin.html",
+  "/admin/": "admin.html",
+  "/admin/worker.js": "admin-worker.js",
+  "/admin.webmanifest": "admin.webmanifest",
+  "/admin-192.png": "admin-192.png",
+  "/admin-512.png": "admin-512.png",
+  "/console.css": "console.css",
   "/private.js": "private.js",
   "/admin.js": "admin.js",
   "/admin.css": "admin.css",
@@ -810,7 +816,7 @@ if (import.meta.main) {
       );
       const route=/^\/p\/([a-f0-9]{48})\/(access|play|game)?$/.exec(req.url);
       if(route)res.setHeader('Referrer-Policy','no-referrer');
-      if (req.url.startsWith('/admin/')) return await g.admin(req, res);
+      if (req.url.startsWith('/admin/') && !Object.hasOwn(files,req.url)) return await g.admin(req, res);
       if(req.method==='GET' && req.url==='/silver.json'){
         res.setHeader('Content-Type','application/json');
         return res.end(JSON.stringify(g.quotes.read()));

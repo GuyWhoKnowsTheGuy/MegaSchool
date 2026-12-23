@@ -1,5 +1,15 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Mega School · Admin</title><link rel="stylesheet" href="/admin.css"><script type="module" src="/admin.js"></script></head>
-<body><header>★ MEGA SCHOOL <span>ADMIN</span></header>
-<main><form hidden method="post" action="/admin/login"><h1>Admin sign in</h1><label>Password<input required type="password" autocomplete="current-password" maxlength="256"></label><button>Sign in</button></form>
-<p role="status"></p><section hidden><nav><button id="refresh">Refresh</button><button id="logout">Sign out</button></nav><div id="private"></div><small>EVILLE MIDDLE · READ ONLY</small><h1>Students</h1><input type="search" placeholder="Search by name or student ID" aria-label="Find student"><div id="results"></div></section></main></body></html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#f6f8fc">
+<title>MegaSchool Admin</title>
+<link rel="manifest" href="/admin.webmanifest"><link rel="apple-touch-icon" href="/admin-192.png">
+<link rel="icon" href="/admin-192.png"><link rel="stylesheet" href="/console.css">
+<script type="module" src="/admin.js"></script></head>
+<body><main>
+<header><img src="/admin-192.png" alt="" width="34" height="34">MegaSchool <small>ADMIN</small><button hidden id="profile" aria-label="Account">JB</button></header>
+<p role="status"></p>
+<form hidden method="post" action="/admin/login"><h1>Admin sign in</h1><label>Password<input required type="password" autocomplete="current-password" maxlength="256"></label><button class="primary">Sign in</button></form>
+<section hidden id="private"></section>
+<nav hidden aria-label="Main"></nav>
+</main></body></html>

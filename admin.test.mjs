@@ -29,6 +29,15 @@ test('password-only admin reads Eville students without player credentials or pr
   const header=login.headers.get('set-cookie');
   assert.match(header,/HttpOnly; SameSite=Strict; Path=\/admin/);
   const session=header.split(';')[0];
+  const dashboard=c=>fetch(url+'/admin/dashboard',{headers:{cookie:c}});
+  assert.equal((await dashboard(cookie)).status,401);
+  const dash=await dashboard(session);
+  assert.equal(dash.headers.get('cache-control'),'no-store');
+  const snapshot=await dash.json();
+  assert.equal(snapshot.schools.length,3);
+  assert.equal(snapshot.schools[0].live,1);
+  assert.equal(snapshot.schools[0].count,1);
+  assert.ok(!JSON.stringify(snapshot).includes('Jerome'));
   const r=await list(session);
   assert.equal(r.headers.get('cache-control'),'no-store');
   const [row]=await r.json();
@@ -36,6 +45,7 @@ test('password-only admin reads Eville students without player credentials or pr
   assert.equal((await post('/admin/students',{balance:0},session)).status,403);
   assert.equal((await post('/admin/logout',{},session)).status,204);
   assert.equal((await list(session)).status,401);
+  assert.equal((await dashboard(session)).status,401);
   for(let i=0;i<5;i++)assert.equal((await post('/admin/login',{password:'bad'})).status,401);
   assert.equal((await post('/admin/login',{password})).status,429);
 });

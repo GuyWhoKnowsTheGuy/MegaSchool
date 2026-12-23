@@ -1,0 +1,22 @@
+{
+  "id": "/admin/",
+  "scope": "/admin/",
+  "start_url": "/admin/",
+  "name": "MegaSchool Admin",
+  "short_name": "MS Admin",
+  "display": "standalone",
+  "theme_color": "#f6f8fc",
+  "background_color": "#f6f8fc",
+  "icons": [
+    {
+      "src": "/admin-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/admin-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

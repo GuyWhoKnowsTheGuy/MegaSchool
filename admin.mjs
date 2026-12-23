@@ -9,7 +9,7 @@ export async function makeVerifier(password) {
   return `${salt.toString('hex')}:${key.toString('hex')}`;
 }
 
-export function adminRoutes(verifier, publicHost, load, manage) {
+export function adminRoutes(verifier, publicHost, load, manage, presence, summary) {
   const configured = /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(verifier ?? '');
   const cookie = publicHost ? '__Secure-mega_admin' : 'mega_admin';
   const attrs = `HttpOnly; SameSite=Strict; Path=/admin${publicHost ? '; Secure' : ''}`;
@@ -21,6 +21,15 @@ export function adminRoutes(verifier, publicHost, load, manage) {
     const now = Date.now();
     for (const [id, expiry] of sessions) if (expiry <= now) sessions.delete(id);
     const id = req.headers.cookie?.match(new RegExp(`(?:^|; *)${cookie}=([a-f0-9]{64})(?:;|$)`))?.[1];
+    if (req.method === 'GET' && req.url === '/admin/dashboard') {
+      if (!sessions.has(id)) return finish(401);
+      const live=(school,players)=>players.filter(p=>!p.inactive && p.mode==='Live' &&
+        now-(presence.get(school)?.get(p.id)??-Infinity)<=8000).length;
+      const {players}=load();
+      const eville={id:'Eville',name:'Eville Middle',count:players.length,live:live('Eville',players)};
+      res.setHeader('Content-Type','application/json');
+      return res.end(JSON.stringify({schools:[eville,...summary(live)],remaining:sessions.get(id)-now}));
+    }
     if (req.method === 'GET' && req.url === '/admin/students') {
       if (!sessions.has(id)) return finish(401);
       // Never call the game command handler or serialize a player record.
