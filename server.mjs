@@ -1,6 +1,7 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
+import { adminRoutes } from './admin.mjs';
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
@@ -680,9 +681,12 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     if(changed||a.op)save.run(JSON.stringify(root));
     return result;
   }
-  return { act, close: () => db.close() };
+  return { act, admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load), close: () => db.close() };
 }
 const files = {
+  "/admin": "admin.html",
+  "/admin.js": "admin.js",
+  "/admin.css": "admin.css",
   "/": "index.html",
   "/app.js": "app.js",
   "/campus.js": "campus.js",
@@ -763,6 +767,7 @@ if (import.meta.main) {
         (publicHost && req.headers.host === publicHost) ||
         (req.socket.remoteAddress === "127.0.0.1" && ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host)),
       );
+      if (req.url.startsWith('/admin/')) return await g.admin(req, res);
       if (req.method === "GET" && req.url === "/intro.json") {
         const shots = readIntro();
         res.setHeader("Content-Type", "application/json");
