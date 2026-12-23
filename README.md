@@ -124,7 +124,7 @@ NPCs speak on the map. Tap the text or press Enter to reveal the line immediatel
 
 ## Registration notice
 
-New students start at −$200.00 in fictional school currency. OK acknowledges receipt, not agreement to pay. The private balance and due day remain on screen. The due day is 30 school days after enrollment; older accounts are not retroactively charged. No real payment or exchange is possible.
+New students start at −$200.00 in fictional school currency. OK acknowledges receipt, not agreement to pay. The private balance and due day remain on screen. The fee is due 30 school days after assessment. Returning Eville students never charged receive the same one-time fee on the next server sync, with existing earnings credited. Other campuses are unaffected. No real payment or exchange is possible.
 
 Open design question: what happens on day 31 if the balance is unpaid? No penalties, restrictions or automatic payments are implemented.
 

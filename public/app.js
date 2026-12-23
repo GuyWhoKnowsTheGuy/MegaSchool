@@ -192,15 +192,15 @@ function accountView(account) {
     el("span", "Registration fee", bill);
     el("span", dollars.format(fee), bill);
     el("span", "Available balance", bill);
-    el("span", amount, bill).className = "negative";
+    el("span", amount, bill).className = balance < 0 ? "negative" : "";
     el("p", "").id = "notice-due";
-    el("p", "Your first goal: find a way to pay the registration fee.");
+    if (balance < 0) el("p", "Your first goal: find a way to pay the registration fee.");
     el("small", "In-game currency only");
     const ok = btn("OK", () => send("ackRegistration",{},()=>{if(!campus.inspect())openNomination()}));
     ok.className = "gold";
     ok.focus();
   }
-  $("notice-due").textContent = due;
+  $("notice-due").textContent = balance >= 0 ? "Registration paid" : due;
 }
 function welcome() {
   if (s.me.account && !s.me.account.acknowledged) return;

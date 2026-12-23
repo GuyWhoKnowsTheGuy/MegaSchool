@@ -297,6 +297,30 @@ test("registration debits once; only acknowledgment clears the private notice", 
   next.close();
 });
 const day = 480000;
+test("Eville backfills missing registration once and credits existing earnings", () => {
+  const path = db(), now = day * 4;
+  const g = open(path, "test-only", 0);
+  const keys = ["Jerome", "Moss", "Fern", "Ash"].map(name =>
+    g.act("", { ...enroll, name }, now).key);
+  g.close();
+  const raw = new DatabaseSync(path);
+  const w = JSON.parse(raw.prepare("SELECT body FROM world").get().body);
+  delete w.players[0].account;
+  w.players[1].account = { fee: 0, balance: 24.37, acknowledged: true, dueDay: null };
+  const paid = w.players[2].account = { fee: 200, balance: 5, acknowledged: true, dueDay: 12 };
+  const outstanding = w.players[3].account;
+  raw.prepare("UPDATE world SET body=? WHERE id=1").run(JSON.stringify(w));
+  raw.close();
+  const server = open(path, "test-only", now);
+  server.act("", null, now);
+  server.close();
+  const reopened = open(path, "test-only", now + day);
+  try {
+    const expected = { fee: 200, balance: -200, dueDay: 35, acknowledged: false };
+    assert.deepEqual(keys.map(key => reopened.act(key, {}, now + day).state.me.account),
+      [expected, { ...expected, balance: -175.63 }, paid, outstanding]);
+  } finally { reopened.close(); }
+});
 test("General Co-op: voluntary, no club, private dividends pay registration, stop on exit", () => {
   const path = db(),
     g = open(path, "test-only", 0);

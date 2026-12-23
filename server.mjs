@@ -405,6 +405,15 @@ function schoolBoard(w,p,a) {
   return list.map(({id,name,city,region,voters})=>({id,name,city,region,
     status:'Collecting votes',votes:voters.length,mine:voters.includes(p.id)}));
 }
+function evilleRegistration(tick, balance = 0) {
+  const fee = 200;
+  return {
+    fee,
+    balance: (Math.round(balance * 100) - fee * 100) / 100,
+    dueDay: clock(tick).day + 30,
+    acknowledged: false,
+  };
+}
 function command(w, key, a, now, root, info, account, extra) {
   if (a.op === "enroll") {
     check(a.adult === true, eligibilityWarning);
@@ -423,15 +432,9 @@ function command(w, key, a, now, root, info, account, extra) {
     check([0, 1, 2, 3].includes(a.look));
     key = random();
     const id = w.players.length + 1;
-    const fee = 200; // Fictional school dollars, charged only at enrollment.
     w.players.push({
       id, invitedBy,
-      account: {
-        fee,
-        balance: -fee,
-        dueDay: clock(w.tick).day + 30,
-        acknowledged: false,
-      },
+      account: evilleRegistration(w.tick),
       attestation: {
         ...eligibility,
         playerId: id,
@@ -643,6 +646,11 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     let changed=sync(root,root,null,now,accounts);
     const current = billingMonth(now);
     for (const player of root.players) {
+      // Only Eville: legacy students may have a zero-fee co-op wallet.
+      if (!player.account || player.account.fee === 0) {
+        player.account = evilleRegistration(root.tick, player.account?.balance);
+        changed = true;
+      }
       if (syncBilling(player, current, now)) changed = true;
     }
     for(const [id,world] of Object.entries(root.realms??{})){
