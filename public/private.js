@@ -157,7 +157,7 @@ async function entry(){
   if(!token)return location.hash==='#children'?children():status();
   const {name,kind,alias}=await access('preview',{token});
   heading(name);el('strong','Private school · '+(kind==='child'?'Parent invitation':kind==='guardian'?'Guardian invitation':'Ages 13+'));
-  el('p','Only invited members can participate. This separate playtest can be reset. No billing. The $200 registration fee is game money.');
+  el('p','Only invited members can participate. This separate playtest can be reset. No billing. The 200 FED registration fee is game money.');
   el('p','Members see your nickname, avatar and shared activities. Progress is saved on the server. Use this browser to return. Never share personal details.');
   const form=el('form','');form.method='post';
   const nick=field('Nickname',form);nick.maxLength=12;nick.pattern='[A-Za-z][A-Za-z0-9]{1,11}';

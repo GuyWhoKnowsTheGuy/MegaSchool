@@ -1,7 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const form = $('form'), panel = $('section'), search = $('input[type=search]');
 const results = $('#results'), statusLine = $('[role=status]'), password = $('input[type=password]');
-const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+import {fed} from './fed.js';
 let rows = [], generation = 0, timer;
 function clear() {
   generation++;
@@ -24,8 +24,8 @@ function render() {
       card.append(node);
     }
     line('summary',`${p.name} · #${p.id} · Grade ${p.grade}`);
-    line('strong',p.balance == null ? 'No balance recorded' : `Balance: ${usd.format(p.balance)}`);
-    line('p',!p.fee ? 'No registration fee recorded' : `Registration: ${usd.format(p.fee)} · ${p.balance < 0 ? usd.format(-p.balance)+' due on Day '+p.dueDay : 'Paid'}`);
+    line('strong',p.balance == null ? 'No balance recorded' : `Balance: ${fed(p.balance)}`);
+    line('p',!p.fee ? 'No registration fee recorded' : `Registration: ${fed(p.fee)} · ${p.balance < 0 ? fed(-p.balance)+' due on Day '+p.dueDay : 'Paid'}`);
     if (p.fee) line('p',p.acknowledged ? 'Notice acknowledged' : 'Notice not acknowledged');
     line('strong','Recent activity');
     line('p',`Control: ${p.mode === 'AI' ? 'Auto' : p.mode}`);

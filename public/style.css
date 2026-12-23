@@ -565,3 +565,9 @@ dialog:has(.era-card) button,dialog:has(.postcard) button,dialog:has(#peer-qr) b
 .mapTools button {flex:auto;margin:0;padding:7px 3px;font-size:13px;min-height:38px}
 #atlas ~ small {display:block;margin:8px 0}
 #atlas ~ .directory button {overflow-wrap:anywhere;padding:8px 3px}
+.silver canvas{width:100%;border-radius:14px;margin-top:14px;cursor:crosshair}
+.silver input{width:100%;accent-color:#196359}
+.silver summary{cursor:pointer;font-weight:700;margin-top:18px}
+[data-handset=finance] #content .silver button.oz{display:inline;width:auto;color:inherit;background:none;padding:4px;text-decoration:underline dotted;font-size:18px}
+.silver #oz-tip{font-size:14px;line-height:1.45;letter-spacing:normal}
+.silver .bankRow b{text-align:right}

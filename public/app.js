@@ -1,3 +1,5 @@
+import {fed,oldMoney} from './fed.js';
+import {showSilver} from './silver.js';
 // AGPL-3.0-only
 import {floor,entrance,spines,south,outside,discoveries} from './halls.js';
 import { campusUI } from './campus.js';
@@ -87,7 +89,7 @@ function error(msg) {
 const privateGame=location.pathname.startsWith('/p/');
 if(privateGame)$('share-game').hidden=true;
 let realm=privateGame?'Eville':sessionStorage.getItem('school-universe')||'Eville';
-const campus=campusUI({state:()=>s,send,handset,btn,el,dialog,changeWorld,money:n=>dollars.format(n/100)});
+const campus=campusUI({state:()=>s,send,handset,btn,el,dialog,changeWorld,money:n=>(n/100).toFixed(2)+' USD equivalent'});
 function changeWorld(destination){
   if(destination==='Eville'){
     sessionStorage.removeItem('school-universe');location.reload();return;
@@ -153,10 +155,6 @@ function send(op, args = {}, done) {
     .finally(() => (busy--));
   return queue;
 }
-const dollars = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-});
 function closeDialog() {
   stopPilot?.();
   stopPilot = null;
@@ -174,10 +172,10 @@ function accountView(account) {
     left > 0
       ? `Due in ${left} ${left === 1 ? "day" : "days"} · Day ${dueDay}`
       : `Due: Day ${dueDay}`;
-  const amount = dollars.format(balance);
+  const amount = fed(balance);
   $("balance").textContent = amount;
   $("balance").classList.toggle("negative", balance < 0);
-  $("deadline").textContent = !fee ? "School dollars" : balance>=0 ? "Registration paid" : due;
+  $("deadline").textContent = !fee ? "School balance" : balance>=0 ? "Registration paid" : due;
   if (stopPilot && (!acknowledged || dialog.classList.contains("replay"))) return;
   if (acknowledged) {
     if (stopPilot) closeDialog();
@@ -194,12 +192,12 @@ function accountView(account) {
     const bill = el("div", "");
     bill.className = "bill";
     el("span", "Registration fee", bill);
-    el("span", dollars.format(fee), bill);
+    el("span", fed(fee), bill);
     el("span", "Available balance", bill);
     el("span", amount, bill).className = balance < 0 ? "negative" : "";
     el("p", "").id = "notice-due";
     if (balance < 0) el("p", "Your first goal: find a way to pay the registration fee.");
-    el("small", "In-game currency only");
+    el("small", "FED is MegaSchool's fictional currency. It has no real-world monetary value.");
     const ok = btn("OK", () => send("ackRegistration",{},()=>{if(!campus.inspect())openNomination()}));
     ok.className = "gold";
     ok.focus();
@@ -219,7 +217,7 @@ function gradeLabel(n) {
 }
 function activityText(entry) {
   return entry.type === "Control" && entry.text === "Switched to AI"
-    ? "Switched to Auto" : entry.text;
+    ? "Switched to Auto" : oldMoney(entry.text);
 }
 $("username").onclick = () => {
   show("Username");
@@ -604,7 +602,7 @@ function registrationHelp(){
   if(!s.me.family)return;
   for(const parent of ['Mom','Dad']){
     const q=s.me.family[parent];
-    if(q.reply)el('p',`${parent}: “${q.reply}”`).className='family-reply';
+    if(q.reply)el('p',`${parent}: “${oldMoney(q.reply)}”`).className='family-reply';
     else if(s.me.mode==='Live' && s.me.account?.balance<0)btn(`Ask ${parent} about registration`,()=>{
       handset('Ask '+parent+'?','finance');
       el('p',`Share your outstanding registration balance with ${parent} and ask for help? You can ask each parent once. Only ${parent} will hear this request.`);
@@ -833,7 +831,7 @@ setInterval(() => {
   if (s && !busy && !held && !target) send();
 }, 1500);
 if (!privateGame && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
-const money = (cents) => dollars.format(cents / 100);
+const money = (cents) => fed(cents / 100);
 // Touch retains native momentum. Capture a mouse only after a deliberate
 // drag so short clicks still activate the original button, not its parent.
 let phoneDrag=null;
@@ -1241,7 +1239,7 @@ function phone(){
   if(!privateGame)app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
-  el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);
+  el('div',b?.sales&&!b.buyer?'Review equity offer  →':fed(s.me.account?.balance??0)+'  →',card);
 }
 function finance(page,title='Money'){
   handset(title,'finance');
@@ -1261,10 +1259,10 @@ function coop(page='Home',selected) {
   if(page==='Home'){
     const account=s.me.account, balance=account?.balance??0;
     const hero=el('div','');hero.className='cashCard';
-    el('span','School balance',hero);el('div',dollars.format(balance),hero);
+    el('span','School balance',hero);el('div',fed(balance),hero);
     if(account?.fee){
       const bar=el('progress','',hero);bar.max=account.fee;bar.value=Math.max(0,account.fee+balance);bar.setAttribute('aria-label','Registration paid');
-      el('span',balance<0?`${dollars.format(-balance)} due · Day ${account.dueDay}`:'Registration paid ✓',hero);
+      el('span',balance<0?`${fed(-balance)} due · Day ${account.dueDay}`:'Registration paid ✓',hero);
     }
     registrationHelp();
     el('h3','General Co-op');
@@ -1281,7 +1279,7 @@ function coop(page='Home',selected) {
       card(b.name,`${b.owned}% yours`);
       action(b.sales&&!b.buyer?'New offer · View business':'View business',()=>coop('Business'));
     }else if(live)btn(b?'Revise your pitch':'Start a business',pitch);
-    el('small','Fictional school dollars only');
+    el('small','Fictional FED only');
   }else if(page==='Business'){
     btn('Student market',market);
     for(const other of f.ventures)if(other.id!==b?.id)btn('Manage '+other.name,()=>coop('Business',other.id));
@@ -1293,7 +1291,7 @@ function coop(page='Home',selected) {
       el('h3',b.name);
       el('p',`You own ${b.owned}%`+(b.buyer?` · ${b.buyer} owns 10%`:''));
       card('Startup grant',money(b.grant));card('Units sold',String(b.units));
-      card('Price per unit',dollars.format(b.price));card('Supplies per unit',b.units>=5?dollars.format(f.products[b.product][2]):'Grant covered');
+      card('Price per unit',fed(b.price));card('Supplies per unit',b.units>=5?fed(f.products[b.product][2]):'Grant covered');
       const refresh=()=>coop('Business',b.id);
       if(!b.listed && live){
         el('p','This older stall is private. Listing makes your game name, grant, price and ownership status visible and enables student sales.');
@@ -1312,14 +1310,22 @@ function coop(page='Home',selected) {
       }
       if(live&&b.sales&&!b.buyer)btn('Review offer',()=>{
         finance('Business','Your first offer');
-        el('p','An outside investor offers $25 for 10%. General Co-op has first refusal. If the fund can match the offer, it buys the stake instead.');
+        el('p','An outside investor offers 25 FED for 10%. General Co-op has first refusal. If the fund can match the offer, it buys the stake instead.');
         el('p','You keep 90% of future profits. This sale is permanent.');
-        btn('Keep 100%',refresh);action('Sell 10% for $25',()=>dispatchSale('offer',b,refresh));
+        btn('Keep 100%',refresh);action('Sell 10% for 25 FED',()=>dispatchSale('offer',b,refresh));
       });
     }
     if(b?.approved && live && f.ventures.length<f.products.length)btn('Pitch another venture',pitch);
   }else if(page==='Fund'){
-    el('h3','Community assets');card('Silver reserve',money(f.seed));card('Available cash',money(f.cash));card('Lease rate today',f.rate+'% annual');card('Enrolled students',String(f.members));
+    el('h3','Community assets');
+    action('Silver',()=>{
+      finance('Fund','Silver');
+      showSilver({el,btn,dialog,current:()=>s.coop});
+    });
+    card('Silver reserve',f.silver.ounces.toLocaleString('en-US')+' troy oz');
+    card('Available cash',money(f.cash));
+    card('Lease per school day',money(f.silver.daily*f.silver.ounces));
+    card('Enrolled students',String(f.members));
     el('p',`${f.percent}% of daily lease income is shared equally among enrolled students. Rates and returns are simulated.`);
     btn('Vote on payouts',budget);btn('Market report',report);
     el('h3','Equity portfolio');el('p',f.holdings.length?f.holdings.map(n=>n+' · 10%').join(', '):'No stakes purchased yet.');
@@ -1360,27 +1366,27 @@ function dispatchSale(op,v,done){
 function market(){
   finance('Business','Student market');
   const f=s.coop,live=s.me.mode==='Live' && f.eligible;
-  el('small',`School dollars · ${dollars.format(s.me.account?.balance||0)} available balance`);
+  el('small',`School balance · ${fed(s.me.account?.balance||0)} available balance`);
   el('p','Each stall has five units a day. A shift sells all remaining units to simulated customers. The worker earns 20% of the margin before profit sharing.');
   btn('Refresh stalls',()=>send(undefined,{},market));
   if(!f.market.length)el('p','No stalls yet. Pitch the first venture in Business.');
   for(const v of f.market){
     const row=el('article','');
     el('h3',`${v.name} · stall ${v.id+1}`,row);
-    el('div',`${v.owner} · ${v.stock} left · $${v.price} each`,row);
+    el('div',`${v.owner} · ${v.stock} left · ${fed(v.price)} each`,row);
     if(v.mine){btn('Manage stall',()=>coop('Business',v.id),row);continue}
     if(!live || !v.stock)continue;
     const order=op=>{
       finance('Business',op==='buy'?'Review purchase':'Review shift');
       el('h3',`${v.owner} · ${v.name}`);
-      el('p',op==='buy'?`Spend $${v.price} from your school balance for one item? It goes in your backpack.`:
+      el('p',op==='buy'?`Spend ${fed(v.price)} from your school balance for one item? It goes in your backpack.`:
         `Sell the last ${v.stock} units and earn ${money(v.wage)} right away?`);
       btn('Cancel',market);
       btn(op==='buy'?'Confirm purchase':'Work shift',()=>dispatchSale(op,{...v,stockDay:f.period},market)).className='bankAction';
     };
     if(v.purchased)el('small','Already purchased',row);
     else if(s.me.account?.balance>=v.price)btn('Buy one',()=>order('buy'),row);
-    else el('small','Earn more school dollars to buy one.',row);
+    else el('small','Earn more FED to buy one.',row);
     if(v.hiring)btn('Earn '+money(v.wage),()=>order('work'),row).className='bankAction';
   }
 }
@@ -1399,7 +1405,7 @@ function report(){
   finance('Fund','The Fourth Estate');
   const f=s.coop,r=f.report;
   el('h3','The market desk');
-  el('small','Public figures since the market opened · School dollars');
+  el('small','Public figures since the market opened · School balance');
   el('p',`${r.purchases} student purchases · ${r.shifts} shifts · ${money(r.wages)} in wages · ${money(r.returns)} returned to the Asset Trust from sales.`);
   el('h3','Where did grants go?');
   for(const v of f.market)el('article',`${v.owner} · ${v.name} · ${money(v.grant)} in supplies · ${v.buyer?`10% owned by ${v.buyer}`:'No stake sold'}`);
@@ -1430,9 +1436,9 @@ function pitch(){
     finance('Business','Set your price');
     const [name,,cost,limit]=f.products[product];
     el('h3',name+' for '+f.products[customer][1]);
-    panelist('Pico',`Each replacement costs $${cost}. Can you keep going after the grant?`);
-    panelist('Kit',`I represent shoppers. Our budget is $${limit} per item.`);
-    const price=el('input','',el('label','Selling price in whole school dollars'));
+    panelist('Pico',`Each replacement costs ${fed(cost)}. Can you keep going after the grant?`);
+    panelist('Kit',`I represent shoppers. Our budget is ${fed(limit)} per item.`);
+    const price=el('input','',el('label','Selling price in whole FED'));
     price.type='number';price.min=1;price.max=50;price.value=f.proposal?.product===product?f.proposal.price:cost+3;
     btn('Present to panel',event=>{
       const button=event.currentTarget;button.disabled=true;
@@ -1441,7 +1447,7 @@ function pitch(){
         const v=s.coop.ventures.find(v=>v.product===product)??s.coop.proposal;
         finance('Business',v.approved?'Grant approved':'Pitch feedback');
         const praise={Maple:'I can see your audience.',Pico:'Your price covers restocking.',Kit:'That’s within our budget.'};
-        for(const [person,yes,hint] of v.votes)panelist(person,yes?praise[person]:hint);
+        for(const [person,yes,hint] of v.votes)panelist(person,yes?praise[person]:oldMoney(hint));
         if(v.approved){
           el('p',`${money(v.grant)} paid directly for supplies. You keep 100%. Your stall, grant and equity status appear in the market report.`);
           btn('Open my stall',()=>coop('Business',v.id)).className='bankAction';

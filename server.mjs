@@ -12,6 +12,7 @@ import { reflection, respond, tendencies, compareSouls } from "./reflections.mjs
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { choices, defaults, decide } from "./planner.mjs";
 import { advancePhone, phoneView, phoneAction, household, advanceHome, familyView, familyAction } from "./family.mjs";
+import {market} from './silver.mjs';
 import { manage, cooperative, settle } from "./coop.mjs";
 import { society, advance, summary, organize } from "./society.mjs";
 const random = () => randomBytes(24).toString("hex");
@@ -633,7 +634,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     const id=privateId??info?.id??'Eville';
     if(!presence.has(id))presence.set(id,new Map());
     const online=presence.get(id);
-    const changed = w.tick !== target || !w.fund || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
+    const changed = w.tick !== target || !w.fund?.silver || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
     const day=Math.floor(target/48);
     for(const player of w.players){
       if(player.inactive)continue;
@@ -715,7 +716,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       return {state:{...state,privateSchool:s.name,guardian:member.kind==='guardian',first},changed:changed||first||!!a.op};
     },
   });
-  return { act, schools, admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin), close: () => db.close() };
+  return { act, schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin), close: () => db.close() };
 }
 const files = {
   "/admin": "admin.html",
@@ -724,6 +725,7 @@ const files = {
   "/admin.css": "admin.css",
   "/": "index.html",
   "/halls.js": "halls.js",
+  "/fed.js":"fed.js", "/lease.js":"lease.js", "/silver.js":"silver.js",
   "/app.js": "app.js",
   "/campus.js": "campus.js",
   "/qrcode.js": "qrcode.js",
@@ -785,6 +787,8 @@ if (import.meta.main) {
     port = Number(process.env.PORT || 4173);
   const founders=JSON.parse(process.env.SCHOOL_FOUNDERS || '{}');
   const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite, Date.now(), decide, founders);
+  const updateMarket=()=>g.quotes.refresh().catch(()=>console.warn('Silver cache unavailable'));
+  updateMarket();setInterval(updateMarket,60000).unref();
   setInterval(() => {
     try {
       g.act("", null);
@@ -807,6 +811,10 @@ if (import.meta.main) {
       const route=/^\/p\/([a-f0-9]{48})\/(access|play|game)?$/.exec(req.url);
       if(route)res.setHeader('Referrer-Policy','no-referrer');
       if (req.url.startsWith('/admin/')) return await g.admin(req, res);
+      if(req.method==='GET' && req.url==='/silver.json'){
+        res.setHeader('Content-Type','application/json');
+        return res.end(JSON.stringify(g.quotes.read()));
+      }
       if (req.method === "GET" && req.url === "/intro.json") {
         const shots = readIntro();
         res.setHeader("Content-Type", "application/json");

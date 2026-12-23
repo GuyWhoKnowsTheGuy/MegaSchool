@@ -574,7 +574,7 @@ test('Member allocations apply on next payout, never retroactively or twice',()=
  assert.throws(()=>g.act(key,{...vote,percent:99},0));
  g.act(key,vote,0);assert.throws(()=>g.act(key,vote,0));
  const next=g.act(key,{},day).state;
- assert.equal(next.coop.percent,25);assert.equal(next.me.dividends,Math.floor(25000000*18/36500/4));
+ assert.equal(next.coop.percent,25);assert.equal(next.me.dividends,Math.floor(5000*2/4));
  assert.throws(()=>g.act(key,vote,day));g.close();
 });
 

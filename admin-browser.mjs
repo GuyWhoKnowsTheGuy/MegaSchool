@@ -24,7 +24,7 @@ try {
   await page.getByLabel('Find student').fill('jero');
   assert.equal(await page.locator('summary').count(),1);
   await page.getByText(/Jerome/).click();
-  await page.getByText('Balance: -$200.00').waitFor();
+  await page.getByText('Balance: -200 FED').waitFor();
   await page.getByText(/due on Day 31/).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.reload();await page.getByText(/Jerome/).waitFor();

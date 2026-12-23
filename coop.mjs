@@ -1,7 +1,6 @@
 // AGPL-3.0-only · All money in this module is fictional and in cents.
-const seed = 25000000;
-const rates = [12, 18, 24];
-const rent = (rate) => Math.floor((seed * rate) / 36500);
+import {holdings,settleLease} from './public/lease.js';
+import {fed} from './public/fed.js';
 const youth = (p) => p.age >= 11 && p.age <= 18;
 function credit(p, cents) {
   if (!p.account)
@@ -9,13 +8,17 @@ function credit(p, cents) {
   p.account.balance = (Math.round(p.account.balance * 100) + cents) / 100;
 }
 export function settle(w, year, record) {
-  // One advance lease installment funds the first day. No retroactive income on migration.
+  // Opening operating cash is separate from silver and lease income.
   const fund = (w.fund ??= {
     start: year,
     period: year,
-    cash: rent(rates[0]),
+    cash: 10000,
     ventures: [],
   });
+  if(!fund.silver){
+    fund.silver=holdings(year,Number(process.env.SCHOOL_LEASE_MONTHS||12),Number(process.env.SCHOOL_LEASE_DAILY_CENTS||2));
+    fund.period=year;
+  }
   fund.percent ??= 50;
   fund.ballots ??= {};
   fund.report ??= { wages: 0, purchases: 0, returns: 0, shifts: 0 };
@@ -38,18 +41,22 @@ export function settle(w, year, record) {
     fund.percent = (low + high) / 2;
   }
   fund.ballots = {};
-  let dividend = 0;
-  // Count whole cycles rather than walking every missed day.
-  rates.forEach((rate, i) => {
-    const cycles = (t) =>
-      Math.floor((t - fund.start + rates.length - i) / rates.length);
-    const days = cycles(year) - cycles(fund.period);
-    const each = Math.floor(
-      (rent(rate) * fund.percent) / (100 * (eligible.length || 1)),
-    );
-    fund.cash += days * (rent(rate) - each * eligible.length);
-    dividend += days * each;
-  });
+  const silver=fund.silver;
+  const daily=silver.daily*silver.ounces;
+  const each=Math.floor(daily*fund.percent/(100*(eligible.length||1)));
+  const duration=30*silver.months;
+  let income=settleLease(silver,year);
+  // Playtest rollover at identical terms. Skip complete missed contracts in O(1).
+  if(year>=silver.end){
+    const whole=Math.floor((year-silver.end)/duration);
+    const skipped=whole*duration*daily;
+    silver.income+=skipped;income+=skipped;
+    silver.start=silver.paidThrough=silver.end+whole*duration;
+    silver.end=silver.start+duration;
+    income+=settleLease(silver,year);
+  }
+  const dividend=each*(income/daily);
+  fund.cash+=income-dividend*eligible.length;
   fund.period = year;
   for (const p of eligible) {
     credit(p, dividend);
@@ -58,7 +65,7 @@ export function settle(w, year, record) {
       p,
       year * 48,
       "Dividend",
-      `General Co-op paid $${(dividend / 100).toFixed(2)}`,
+      `General Co-op paid ${fed(dividend/100)}`,
       "Equal beneficiary share",
     );
   }
@@ -89,7 +96,7 @@ function enterprise(w, p, a, check, record) {
         Number.isInteger(price) &&
         price >= 1 &&
         price <= 50,
-      "Choose a product, audience and whole-dollar price from $1 to $50.",
+      "Choose a product, audience and whole FED price from 1 to 50 FED.",
     );
     const [name, , cost, limit] = products[product];
     const votes = [
@@ -99,7 +106,7 @@ function enterprise(w, p, a, check, record) {
         "Show me customers who need this product.",
       ],
       ["Pico", price > cost, "Charge more than the cost of supplies."],
-      ["Kit", price <= limit, `Our customers can spend at most $${limit}.`],
+      ["Kit", price <= limit, `Our customers can spend at most ${fed(limit)}.`],
     ];
     const grant = 500 * cost;
     const approved = votes.every((v) => v[1]) && fund.cash >= grant;
@@ -125,7 +132,7 @@ function enterprise(w, p, a, check, record) {
       w.tick,
       "Youth panel",
       approved
-        ? `Granted $${grant / 100} for ${name} supplies`
+        ? `Granted ${fed(grant / 100)} for ${name} supplies`
         : "Revise your pitch or check the fund balance",
     );
     return;
@@ -158,7 +165,7 @@ function enterprise(w, p, a, check, record) {
       p,
       w.tick,
       "Equity",
-      `${business.buyer} paid $${offerCents / 100} for 10% of ${business.name}`,
+      `${business.buyer} paid ${fed(offerCents / 100)} for 10% of ${business.name}`,
     );
     return;
   }
@@ -181,12 +188,12 @@ function enterprise(w, p, a, check, record) {
     check(!Object.hasOwn(p.locker.items, item), "You already own this item.");
     check(
       p.account?.balance >= business.price,
-      "Earn enough school dollars first.",
+      "Earn enough FED first.",
     );
     credit(p, -business.price * 100);
     p.locker.items[item] = "bag";
     fund.report.purchases++;
-    record(p, w.tick, "Purchase", `Bought ${item} for $${business.price}`);
+    record(p, w.tick, "Purchase", `Bought ${item} for ${fed(business.price)}`);
   }
   const quantity = a.op === "buy" ? 1 : business.stock;
   const margin = batchProfit(business, quantity);
@@ -199,7 +206,7 @@ function enterprise(w, p, a, check, record) {
       p,
       w.tick,
       "Shift",
-      `${business.name}: earned $${(wage / 100).toFixed(2)} for selling ${quantity} units`,
+      `${business.name}: earned ${fed(wage/100)} for selling ${quantity} units`,
     );
   }
   const share = Math.round(((margin - wage) * (100 - business.owned)) / 100);
@@ -221,7 +228,7 @@ function enterprise(w, p, a, check, record) {
     owner,
     w.tick,
     "Market",
-    `${business.name}: ${quantity} sold · $${(earnings / 100).toFixed(2)} after costs, wages and profit sharing`,
+    `${business.name}: ${quantity} sold · ${fed(earnings/100)} after costs, wages and profit sharing`,
     peer ? "Student marketplace" : "Your choice",
   );
 }
@@ -276,9 +283,8 @@ export function cooperative(w, p) {
     member: !!p.beneficiary,
     eligible: youth(p),
     cash,
-    seed,
+    silver:w.fund.silver,
     elapsed,
-    rate: rates[elapsed % rates.length],
     trusts,
     members: w.players.filter((q) => q.beneficiary).length,
   };

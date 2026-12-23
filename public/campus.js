@@ -13,7 +13,7 @@ export function campusUI({
   const acknowledgment =
     "Unofficial community recreation. Not affiliated with, operated by or endorsed by the school or district.";
   const honorary =
-    "Honor system only · $1 USD or 1 USDC, simulated. No money collected. Payment never affects access, voting or play.";
+    "Honor system only · 1 USD or 1 USDC, simulated. No money collected. Payment never affects access, voting or play.";
   function page(title) {
     handset(title, "app");
     return document.getElementById("dialogTitle");
@@ -188,7 +188,7 @@ export function campusUI({
       );
       if (!info.registration) {
         el("p", honorary);
-        el("small", "Once per universe for lifetime access. Due 30 real days after entry, separate from school dollars. No automatic charge.");
+        el("small", "Once per universe for lifetime access. Due 30 real days after entry, separate from FED. No automatic charge.");
       }
       const active = state().campus?.id === id;
       if (!active)
@@ -216,7 +216,7 @@ export function campusUI({
     const prior = [], future = [];
     for (let m = current - 1; m >= start; m--) if (!paid.has(m)) prior.push(m);
     for (let m = current + 1; m <= current + 12; m++) if (!paid.has(m)) future.push(m);
-    const total = months => money(months.length * 100);
+    const total = months => `${months.length} USD or ${months.length} USDC`;
     const amount = months => {
       const n = months.length;
       return `${n} month${n === 1 ? "" : "s"} · ${total(months)}`;
@@ -248,11 +248,11 @@ export function campusUI({
     const hero = el("section", "");
     hero.className = "billMonth";
     el("div", monthName(current), hero);
-    el("strong", "$1.00", hero);
+    el("strong", receipt ? `1 ${receipt.unit}` : "1 USD or 1 USDC", hero);
     el("div", receipt ? (receipt.auto ? "Paid · Auto-Pay" : "Paid") : "This month", hero);
     el("p", "Payment is based on the honor system. We trust you.");
     el("small", "Simulation only · No real payments");
-    if (!receipt) btn("Pay $1", () => pay([current])).className = "gold";
+    if (!receipt) btn("Pay 1 USD or 1 USDC", () => pay([current])).className = "gold";
     const prepaid = 12 - future.length;
     if (prepaid) el("small", `${prepaid} month${prepaid === 1 ? "" : "s"} prepaid`);
     if (future.length) btn("Pay ahead", () => {
@@ -269,7 +269,7 @@ export function campusUI({
     el("summary", "Payment history", history);
     if (!prior.length) el("p", "No unpaid previous months.", history);
     if (!auto && prior.length) outstanding(history);
-    for (const m of prior) btn(`${monthName(m)} · Pay $1`, () => pay([m]), history);
+    for (const m of prior) btn(`${monthName(m)} · Pay 1 USD or 1 USDC`, () => pay([m]), history);
     for (const r of [...receipts].reverse()) {
       const date = new Date(r.at).toLocaleDateString("en-US", { timeZone: "America/Chicago" });
       el("p", `${monthName(r.month)} · 1 ${r.unit} · ${r.auto ? "Auto-Pay" : "Manual"} · ${date}`, history);
@@ -287,9 +287,9 @@ export function campusUI({
         el("small", `1 ${reg.unit || "USD"} · Lifetime access`);
       } else {
         const date = new Date(reg.due).toLocaleDateString("en-US", {timeZone:"America/Chicago"});
-        el(now > reg.due ? "strong" : "p", `${id} · $1 · ${now > reg.due ? "Overdue" : "Due"} ${date}`);
+        el(now > reg.due ? "strong" : "p", `${id} · 1 USD or 1 USDC · ${now > reg.due ? "Overdue" : "Due"} ${date}`);
         btn("Pay " + id, () => confirm("Lifetime access", { destination:id },
-          `${id} · $1 once. Access never depends on payment.`, true));
+          `${id} · 1 USD or 1 USDC once. Access never depends on payment.`, true));
       }
     }
   }

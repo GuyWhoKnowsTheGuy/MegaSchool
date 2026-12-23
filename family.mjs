@@ -1,3 +1,4 @@
+import {fed,oldMoney} from './public/fed.js';
 // AGPL-3.0-only • Fictional family. All household amounts are cents.
 import { randomInt } from "node:crypto";
 const roles = ["Mom", "Dad"];
@@ -332,7 +333,7 @@ function question(role, person) {
     scenes[(index + (role === "Dad" ? 1 : 0)) % scenes.length];
   const prompt = (index) => scene(index)[0].replaceAll("@", role);
   const base = { answered: i, total: scenes.length };
-  if (person.reply) base.reply = person.reply;
+  if (person.reply) base.reply = oldMoney(person.reply);
   if (i === scenes.length) {
     const top = preference(person),
       example = person.answers.lastIndexOf(top);
@@ -405,7 +406,7 @@ export function familyAction(p, a, check) {
       ? "Let’s ask the office why they charge everyone this fee before we pay."
       : !person.paid
         ? "I wish I could help, but we need what’s left for bills."
-        : `I put $${(person.paid / 100).toFixed(2)} toward registration. ` +
+        : `I put ${fed(person.paid/100)} toward registration. ` +
           (person.paid < offer
             ? "That’s all we can spare right now."
             : [
