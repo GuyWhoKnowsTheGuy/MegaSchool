@@ -1,6 +1,7 @@
 const shell = [
   "/",
   "/app.js",
+  "/halls.js",
   "/campus.js",
   "/eligibility.js",
   "/art.js",

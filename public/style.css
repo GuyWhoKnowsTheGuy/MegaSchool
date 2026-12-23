@@ -557,3 +557,9 @@ footer {padding:0 2px env(safe-area-inset-bottom)}
 
 .postcard {display:block;width:100%;height:auto;image-rendering:pixelated;border-radius:8px;margin:6px 0 12px}
 dialog:has(.era-card) button,dialog:has(.postcard) button,dialog:has(#peer-qr) button {touch-action:manipulation;min-height:44px}
+#atlas {display:block;width:100%;height:clamp(180px,39dvh,300px);border-radius:10px;margin:10px 0;touch-action:none;cursor:grab;background:#101124}
+#atlas:active {cursor:grabbing}
+.mapTools {display:flex;gap:4px;margin-bottom:9px}
+.mapTools button {flex:auto;margin:0;padding:7px 3px;font-size:13px;min-height:38px}
+#atlas ~ small {display:block;margin:8px 0}
+#atlas ~ .directory button {overflow-wrap:anywhere;padding:8px 3px}

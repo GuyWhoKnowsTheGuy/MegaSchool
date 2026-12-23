@@ -612,3 +612,36 @@ test('Free school nominations: distinct cities, no implicit vote, no permission 
  const after=act({op:'schools'});assert.equal(after.schools[0].votes,2);assert.deepEqual(after.me.account,initial.me.account);
  assert.throws(()=>act(vote));assert.throws(()=>act({op:'approveSchool',school:first.id}));g.close();
 });
+test('South loop: walk down from spawn, meet a second entrance and return through it',()=>{
+  const g=open(':memory:','test-only',0),{key}=g.act('',enroll,0);
+  let t=0,p;
+  function walk(dx,dy,n){for(let i=0;i<n;i++)p=g.act(key,{op:'move',dx,dy},t+=125).state.me}
+  walk(0,1,10);assert.equal(p.y,16);
+  walk(1,0,6);assert.equal(p.x,10,'locker wall blocks walking');
+  walk(0,1,6);walk(1,0,4);walk(0,-1,1);
+  assert.equal(p.room,4);walk(0,1,2);
+  assert.deepEqual([p.room,p.x,p.y],[0,14,22]);
+  walk(1,0,10);walk(0,-1,16);assert.deepEqual([p.x,p.y],[24,6]);g.close();
+});
+test('Phone map: Auto reveals only walked locations, private across reload and peers',()=>{
+  const path=db(),g=open(path,'test-only',0,({options})=>options.find(o=>o.room===2));
+  const {key,state}=g.act('',enroll,0);
+  assert.deepEqual(state.me.trail,['8,6']);
+  const peer=g.act('',{...enroll,name:'Moss'},0);
+  g.act(key,{op:'soul',soul:{...state.me.soul,walk:true}},0);
+  g.act(key,{op:'mode',mode:'AI'},0);g.close();
+  const again=open(path,'test-only',0,({options})=>options.find(o=>o.room===2));
+  const me=again.act(key,{},70000).state.me;
+  assert.ok(me.trail.includes('6,3'));assert.ok(me.visited.includes(2));
+  assert.ok(!me.trail.includes('8,23'));
+  const view=again.act(peer.key,{},70000).state;
+  assert.deepEqual(view.me.trail,['8,6']);assert.equal(view.people[0].trail,undefined);again.close();
+  const restart=open(path,'test-only',0);assert.deepEqual(restart.act(key,{},70000).state.me.trail,me.trail);restart.close();
+});
+test('Four-way crossing connects Center Hall with Studio Hall, ending at a wall',()=>{
+  const g=open(':memory:','test-only',0),{key}=g.act('',enroll,0);
+  let t=0,p;
+  function go(dx,dy,n){for(let i=0;i<n;i++)p=g.act(key,{op:'move',dx,dy},t+=125).state.me}
+  go(0,1,8);go(1,0,23);assert.deepEqual([p.x,p.y],[28,14]);
+  go(-1,0,4);go(0,1,6);assert.deepEqual([p.x,p.y],[24,20]);g.close();
+});

@@ -78,7 +78,9 @@ Hold left from Sunbeam Hall for the academic and athletics wings, or right for t
 
 ### Maps, Backpack and personal lockers
 
-Phone → Maps lists all rooms by wing. A check means you have visited that room. Select a destination to walk through the hall. Tap the map, use a movement key or open another screen to interrupt travel. Find your numbered locker via Maps or Backpack. Tap its gold tag, or stand directly in front to open it. Banks can serve multiple students; each has a private compartment. Store supplies, decorate the door, and read notes from classmates you have helped. Help June to collect a school store tote. Only simulated objects, preset notes and a pixel-art class photo are used; there is no player upload or free-text messaging.
+From Sunbeam Hall, walk down Center Hall to Cross Hall and South Hall. Five north–south corridors link the main and south halls. Some rooms have a second entrance; you leave through the door you used.
+
+Phone → Maps shows your private, saved exploration in this school. Walk up to a doorway to discover it. Areas you haven’t explored stay dark. Auto uses the same discovery rules when allowed to walk. Earlier visits count even if the old save has no hallway history. Drag the map, zoom, use Overview or Find me, then tap a pin and confirm or choose a discovered destination below. In Live mode your avatar walks there one step at a time. Tap the floor, use a movement key or open another screen to interrupt travel. Find your numbered locker via Maps or Backpack. Tap its gold tag, or stand directly in front to open it. Banks can serve multiple students; each has a private compartment. Store supplies, decorate the door, and read notes from classmates you have helped. Help June to collect a school store tote. Only simulated objects, preset notes and a pixel-art class photo are used; there is no player upload or free-text messaging.
 
 ## Development and Railway
 

@@ -1,4 +1,5 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
+import {floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
 import { adminRoutes } from './admin.mjs';
@@ -63,17 +64,30 @@ function move(p, dx, dy, entrances=doors) {
   );
   let x = p.x + dx,
     y = p.y + dy;
-  if (y === 2 && p.room === 0 && entrances.includes(x))
-    Object.assign(p, { room: entrances.indexOf(x) + 1, x: 8, y: 8 });
+  const room = !p.room && dy===-1 && entrance(entrances,x,p.y);
+  if (room)
+    Object.assign(p, {room, entryY:p.y, x:8, y:8});
   else if (y === 10 && p.room && x === 8)
-    Object.assign(p, { x: entrances[p.room - 1], room: 0, y: 3 });
-  else if (x >= (p.room ? 0 : hall.min) && x <= (p.room ? 16 : hall.max) && y >= 3 && y <= 9 && !blocked(p.room, x, y))
+    Object.assign(p, outside(p,entrances), {room:0,entryY:undefined});
+  else if (p.room ? x>=0 && x<=16 && y>=3 && y<=9 && !blocked(p.room,x,y) : floor(x,y))
     Object.assign(p, { x, y });
 }
 const blocked = (room, x, y) =>
   room && [5, 8].includes(y) && ((x >= 2 && x <= 5) || (x >= 11 && x <= 14));
+function rememberHall(p,info){
+  const {x,y}=p.room ? outside(p,plan(info)) : p;
+  const tile=`${x},${y}`;
+  if (!p.trail) {
+    // Before trails existed, every recorded visit used the main entrance.
+    if (p.visited?.length) p.legacyVisits = [...p.visited];
+    p.trail = [];
+  }
+  if(!p.trail.includes(tile))p.trail.push(tile);
+}
 function travel(p,dx,dy,info) {
+  rememberHall(p,info);
   move(p,dx,dy,plan(info));
+  rememberHall(p,info);
   if (p.room) {
     p.visited ??= [];
     if (!p.visited.includes(p.room)) p.visited.push(p.room);
@@ -273,7 +287,7 @@ function validateSoul(input) {
 // Breadth-first traversal uses exactly the same doors and obstacles as live play.
 function route(p, q, avoid, info) {
   const entrances=plan(info);
-  const todo = [{ x: p.x, y: p.y, room: p.room }],
+  const todo = [{ x: p.x, y: p.y, room: p.room, entryY:p.entryY }],
     seen = new Set();
   for (const u of todo) {
     const key = [u.room, u.x, u.y].join();
@@ -471,6 +485,7 @@ function command(w, key, a, now, root, info, account, extra) {
     check(!['familyPick','familySpeak'].includes(a.op)||p.room===3,'Visit the office to use the landline.');
   }
   belongings(p);
+  rememberHall(p,info);
   household(p,Math.floor(t/48));
   let invitation, schools;
   if (a.op==='advanceGrade'){
@@ -688,6 +703,7 @@ const files = {
   "/admin.js": "admin.js",
   "/admin.css": "admin.css",
   "/": "index.html",
+  "/halls.js": "halls.js",
   "/app.js": "app.js",
   "/campus.js": "campus.js",
   "/qrcode.js": "qrcode.js",

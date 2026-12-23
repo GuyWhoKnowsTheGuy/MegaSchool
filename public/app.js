@@ -1,7 +1,8 @@
 // AGPL-3.0-only
+import {floor,entrance,spines,south,outside,discoveries} from './halls.js';
 import { campusUI } from './campus.js';
 import { eligibility, eligibilityWarning } from "./eligibility.js";
-import { paint, portrait, modeLabel } from "./art.js";
+import { drawAtlas, paint, portrait, modeLabel } from "./art.js";
 import { pilot, speech } from "./pilot.js";
 let stopPilot, conversation, voice;
 const $ = (id) => document.getElementById(id),
@@ -423,8 +424,8 @@ function actions() {
   const {room,x,y} = s.me;
   const list = nearby().map(q => [greeting(q), () => talk(q)]);
   if(atLocker())list.push(['Open locker #'+s.me.locker.number,openLocker]);
-  const door = s.doors.indexOf(x);
-  if (!room && y === 3 && door !== -1)
+  const door = entrance(s.doors,x,y)-1;
+  if (!room && door !== -1)
     list.push(['Enter ' + s.rooms[door+1], () => { target = {room,x,y,exit:'ArrowUp'}; }]);
   if (room && x === 8 && y >= 8)
     list.push(['Exit to hall', () => { target = {room,x:8,y:9,exit:'ArrowDown'}; }]);
@@ -467,7 +468,7 @@ function render() {
   $("grade").textContent = gradeLabel(p.grade);
   $("status").textContent = modeLabel(p.mode);
 
-  $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : wingName(p.x));
+  $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : hallName(p));
   $("hint").textContent =
     p.mode === "AI"
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
@@ -523,13 +524,13 @@ function updatePartner() {
   conversation.partner = q;
   const map = $("map"), scale = map.clientWidth/map.width;
   const overlap = q.x === s.me.x && q.y === s.me.y;
-  const x = q.x*24 - camera + (overlap ? 2 : 12), y = Math.min(q.y,s.me.y)*24 - 4;
+  const x = q.x*24 - camera + (overlap ? 2 : 12), y = Math.min(q.y,s.me.y)*24 - cameraY - 4;
   const {box} = conversation.window;
   const top = y*scale - box.offsetHeight - 13;
-  const bottom = (Math.max(q.y,s.me.y)*24+23)*scale + 13;
+  const bottom = (Math.max(q.y,s.me.y)*24+23-cameraY)*scale + 13;
   const coversFace = s.students.concat(s.people).some(other =>
     other.room === q.room && other.id !== q.id && other.y < Math.min(s.me.y,q.y) &&
-    (other.y*24+12)*scale > top && Math.abs(other.x-q.x)*24*scale < box.offsetWidth/2+8*scale);
+    (other.y*24+12-cameraY)*scale > top && Math.abs(other.x-q.x)*24*scale < box.offsetWidth/2+8*scale);
   const below = top < 0 || (coversFace && bottom+box.offsetHeight < map.clientHeight);
   box.classList.toggle("below", below);
   conversation.window.place(map.clientLeft+x*scale, map.clientTop+y*scale);
@@ -731,9 +732,11 @@ window.onkeydown = (e) => {
     step(k);
   } else if (e.key === "e") interact();
 };
+let routeRow=3, exploredRoute=null;
 let journey = null, gesture = null;
 function stop() {
   journey = null;
+  exploredRoute=null;
   clearTimeout(gesture?.timer);
   gesture = null;
   held = "";
@@ -752,9 +755,10 @@ function direction(p, goal) {
     if (tile.x === goal.x && tile.y === goal.y) return tile.first;
     for (const [key, [dx, dy]] of Object.entries(keys)) {
       const x = tile.x + dx, y = tile.y + dy, id = y * width + x;
-      if (x < min || x > max || y < 3 || y > 9 || seen.has(id)) continue;
+      if (seen.has(id) || (p.room ? x<min || x>max || y<3 || y>9 : !floor(x,y))) continue;
       if (p.room && (y === 5 || y === 8) &&
           ((x >= 2 && x <= 5) || (x >= 11 && x <= 14))) continue;
+      if(!p.room && exploredRoute && !exploredRoute.has(`${x},${y}`))continue;
       seen.add(id);
       open.push({ x, y, first: tile.first || key });
     }
@@ -787,14 +791,16 @@ function mapVisible() {
   return s?.me.mode === 'Live' && !document.hidden && !dialog.open && !conversation && !$('play').hidden;
 }
 // The hall scrolls in world pixels. Preserve the original central view around spawn.
-let camera=0, cameraRoom;
+let camera=0, cameraY=0, cameraRoom;
 function follow(p) {
   const targetX=p.room ? 0 : 24*Math.max(s.hall.min, Math.min(s.hall.max-16,
     p.x<2 ? Math.max(p.x-8, (p.x-2)*3) : p.x>14 ? Math.min(p.x-8, (p.x-14)*3) : 0));
-  const old=camera;
+  const old=camera, oldY=cameraY;
+  const destY=p.room || p.y<=7 ? 0 : Math.min(19,p.y-5)*24;
+  cameraY=cameraRoom!==p.room || Math.abs(destY-cameraY)<3 ? destY : Math.round(cameraY+(destY-cameraY)*0.24);
   camera = cameraRoom!==p.room || Math.abs(targetX-camera)<3 ? targetX : Math.round(camera+(targetX-camera)*0.24);
   cameraRoom=p.room;
-  if (old!==camera) updatePartner();
+  if (old!==camera || oldY!==cameraY) updatePartner();
 }
 function frame(t) {
   if (s?.me.reflection?.firstPrompt && mapVisible()) {
@@ -806,7 +812,7 @@ function frame(t) {
     if (target && !busy && t - last > 115) walk();
     revealTurn(t);
     follow(s.me);
-    paint($("map"), s, t, target, conversation?.partner, camera);
+    paint($("map"), s, t, target, conversation?.partner, camera,cameraY);
   }
   requestAnimationFrame(frame);
 }
@@ -847,6 +853,12 @@ function wallpaper(){
     for(let j=3;j<h;j+=5)for(let k=2;k<10;k+=4) if((x+j*k)%3)box(x+k,y+j,2,2,'#ffba7877');
   }
 }
+function hallName(p){
+  if(p.y<=9)return wingName(p.x);
+  if(p.y>=22)return 'South Hall';
+  if(p.y>=13&&p.y<=15&&p.x>=-12&&p.x<=28&&!spines.some(col=>Math.abs(col-p.x)<=2))return 'Cross Hall';
+  return ['West Hall','Library Hall','Center Hall','Studio Hall','East Hall'][spines.findIndex(col=>Math.abs(col-p.x)<=2)];
+}
 function wingName(x) {
   const {min,wings}=s.hall;
   return wings[Math.min(wings.length-1, Math.floor((x-min)/16))];
@@ -856,11 +868,13 @@ function atLocker() {
   return !room && x===locker.x && y===3;
 }
 // Each leg uses the same movement and collisions as a manual tap.
-function navigateTo(destination) {
+function navigateTo(destination,row=3,known=null) {
   if (s.me.mode!=='Live') return;
   dialog.close();
   stop();
-  journey=destination;
+  journey=destination;routeRow=row;
+  // A locker is always available. Legacy saves may have a known door but no trail.
+  if(known && destination!=='locker' && known.has(`${s.doors[destination-1]},${row}`))exploredRoute=known;
   nextLeg();
 }
 function nextLeg() {
@@ -872,37 +886,78 @@ function nextLeg() {
   }
   if (p.room) target={room:p.room,x:8,y:9,exit:'ArrowDown'};
   else if (journey==='locker') target={room:0,x:p.locker.x,y:3};
-  else target={room:0,x:s.doors[journey-1],y:3,exit:'ArrowUp'};
+  else target={room:0,x:s.doors[journey-1],y:routeRow,exit:'ArrowUp'};
 }
 function lockerRoute() {
   if (s.me.mode!=='Live') return el('small','Go Live to walk to your locker.');
   if (atLocker()) btn('Open locker #'+s.me.locker.number,openLocker).className='gold';
   else btn('Walk to my locker',()=>navigateTo('locker')).className='gold';
 }
-function directory() {
+function directory(){
   handset('Maps','app');
-  const p=s.me;
-  el('small','You are here · '+(p.room?s.rooms[p.room]:wingName(p.x)));
-  const strip=el('div','');strip.className='campus';
-  const here=p.room?s.doors[p.room-1]:p.x;
-  for(const name of s.hall.wings){
-    const cell=el('span',name.split(' ')[0],strip);
-    if(name===wingName(here))cell.className='here';
+  const note=el('small',''), canvas=el('canvas','');canvas.id='atlas';
+  canvas.setAttribute('aria-label','Explored halls and destinations');
+  const tools=el('div','');tools.className='mapTools';
+  const go=btn('',()=>depart(selected));go.className='gold';
+  const hint=el('small','Drag to explore. Tap a pin to choose where to walk.');
+  const list=el('div','');list.className='directory';
+  let zoom=15,center=null,drag=null,pins=[],selected=null,previous='',data,source;
+  function depart(place){
+    if(!place||s.me.mode!=='Live')return;
+    if(place.room==='locker'&&atLocker())return openLocker();
+    navigateTo(place.room,place.y,data.seen);
   }
-  el('div',`Locker #${p.locker.number} · ${wingName(p.locker.x)}`);
-  lockerRoute();
-  el('p','✓ Visited · Tap a destination to walk there. Tap the floor to change course.');
-  for(const wing of s.hall.wings){
-    const row=el('div',''); row.className='directory';
-    el('h3',wing,row);
-    s.doors.forEach((x,i)=>{
-      if(wingName(x)!==wing)return;
-      const room=i+1,name=s.rooms[room];
-      const button=btn((p.room===room?'Here · ':p.visited?.includes(room)?'✓ ':'')+name,()=>navigateTo(room),row);
-      button.disabled=p.room===room || p.mode!=='Live';
-      button.setAttribute('aria-label','Walk to '+name);
-    });
+  function tool(text,title,fn){btn(text,fn,tools).setAttribute('aria-label',title)}
+  const adjust=f=>zoom=Math.min(32,Math.max(3,zoom*f));
+  tool('−','Zoom out',()=>adjust(0.75));tool('+','Zoom in',()=>adjust(4/3));
+  tool('Find me','Find me',()=>{center=null;zoom=15});
+  tool('Overview','Overview',()=>{center={x:8,y:14};zoom=(canvas.clientWidth-18)/81});
+  const here=()=>s.me.room?outside(s.me,s.doors):s.me;
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId);
+    const {x,y}=center||here();drag={x,y,u:e.clientX,v:e.clientY};
+  };
+  canvas.onpointermove=e=>{
+    if(!drag)return;
+    const dx=drag.u-e.clientX,dy=drag.v-e.clientY;
+    if(Math.hypot(dx,dy)>5)center={x:Math.max(-32,Math.min(48,drag.x+dx/zoom)),y:Math.max(3,Math.min(26,drag.y+dy/zoom))};
+  };
+  canvas.onpointercancel=()=>drag=null;
+  canvas.onpointerup=e=>{
+    if(drag&&Math.hypot(drag.u-e.clientX,drag.v-e.clientY)<6){
+      selected=pins.find(p=>Math.abs(e.offsetX-p.u)<=p.width && Math.abs(e.offsetY-p.v)<=15)?.place;
+      if(selected){center={x:selected.x,y:selected.y};zoom=Math.max(zoom,15)}
+    }
+    drag=null;
+  };
+  canvas.onwheel=e=>{e.preventDefault();adjust(e.deltaY>0?0.8:1.25)};
+  function refresh(t){
+    if(!dialog.open||!canvas.isConnected)return;
+    const p=s.me;
+    if(source!==s){
+      source=s;data=discoveries(s);
+      const signature=[p.mode,p.room,atLocker(),...data.places.map(d=>d.x+','+d.y)].join('|');
+      if(signature!==previous){
+        previous=signature;list.replaceChildren();
+        for(const place of data.places){
+          const duplicate=data.places.some(other=>other!==place&&other.room===place.room);
+          const name=place.room==='locker'?'my locker':place.name+(duplicate?(place.y===22?' · South':' · Main'):'');
+          const b=btn(place.room==='locker'&&atLocker()?'Open my locker':'Walk to '+name,()=>depart(place),list);
+          b.disabled=p.mode!=='Live'||p.room===place.room;
+        }
+      }
+      note.textContent='You are here · '+(p.room?s.rooms[p.room]:hallName(p));
+      hint.textContent=p.mode==='Live'?'Drag to explore. Tap a pin or choose a destination below.':'Auto discoveries appear here. Go Live to choose a route.';
+    }
+    go.hidden=!selected;
+    if(selected){
+      go.textContent=selected.room==='locker'&&atLocker()?'Open my locker':'Walk here · '+selected.name;
+      go.disabled=p.mode!=='Live'||p.room===selected.room;
+    }
+    pins=drawAtlas(canvas,data,center||here(),here(),zoom,t,selected,p.look);
+    requestAnimationFrame(refresh);
   }
+  refresh(performance.now());
 }
 function backpack(){
   handset('Backpack','app');
@@ -1678,7 +1733,7 @@ surface.onpointerdown = e => {
   const {x,y,room}=s.me;
   const g=gesture={id:e.pointerId, room, x:e.clientX, y:e.clientY,
     originX:rect.left+surface.clientLeft+(x*24+12-camera)*surface.clientWidth/surface.width,
-    originY:rect.top+surface.clientTop+(y*24+12)*surface.clientHeight/surface.height};
+    originY:rect.top+surface.clientTop+(y*24+12-cameraY)*surface.clientHeight/surface.height};
   if (mapVisible()) g.timer=setTimeout(()=>{
     if (gesture!==g || !mapVisible()) return;
     g.active=true;
@@ -1706,7 +1761,7 @@ function tapMap(e) {
   if (conversation) return revealTurn(Infinity);
   const map = $("map"), rect = map.getBoundingClientRect();
   const x = camera + (e.clientX - rect.left - map.clientLeft) * map.width / map.clientWidth,
-    y = (e.clientY - rect.top - map.clientTop) * map.height / map.clientHeight;
+    y = cameraY + (e.clientY - rect.top - map.clientTop) * map.height / map.clientHeight;
   const {room, mode} = s.me;
   if (room && y < 70 && x >= 130 && x <= 278) {
     return board();
@@ -1716,11 +1771,12 @@ function tapMap(e) {
     if(atLocker())openLocker();else navigateTo('locker');
     return;
   }
-  const door = s.doors.find(col => Math.abs(x - (col * 24 + 12)) <= 26);
+  const row=y>=456 ? 22 : 3;
+  const door = (row===22?south:s.doors).find(col => Math.abs(x - (col * 24 + 12)) <= 26);
   const person = [...s.students, ...s.people].find(q => q.room === room &&
     Math.abs(x - (q.x * 24 + 12)) <= 12 && y >= q.y * 24 - 18 && y < q.y * 24 + 24);
-  if (!room && y < 79 && door !== undefined)
-    target = { room, x: door, y: 3, exit: "ArrowUp" };
+  if (!room && y >= row*24-72 && y < row*24+7 && door !== undefined)
+    target = { room, x: door, y: row, exit: "ArrowUp" };
   else if (room && y >= 219 && Math.abs(x - 204) <= 36)
     target = { room, x: 8, y: 9, exit: "ArrowDown" };
   else if (person)

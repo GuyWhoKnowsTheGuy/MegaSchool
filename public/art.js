@@ -1,4 +1,5 @@
 // AGPL-3.0-only • Mega School contributors
+import {floor,spines,south} from './halls.js';
 const ink = "#302547",
   paper = "#fff4cf",
   gold = "#ffca52",
@@ -245,13 +246,61 @@ const pos = new Map();
 // Keep the saved mode and wire protocol compatible with existing worlds.
 export const modeLabel = (mode) => mode === "AI" ? "Auto" : mode;
 
-export function paint(canvas, s, now, target, partner, offset=0) {
+// Wall panels face the path. Leave the five intersections completely open.
+function crossroads(s,start,top){
+  const era=s.hall.era;
+  for(let i=start-2;i<=start+19;i++){
+    if(i<s.hall.min||i>s.hall.max)continue;
+    const x=i*24, n=Math.abs(i);
+    function panel(y){
+      c.save();c.translate(x,y-17);c.scale(1.5,1);locker(0,n,era);c.restore();
+      box(x+4,y+16,16,10,paper);label(300+n,x+12,y+24,ink,8);
+    }
+    if(!floor(i,10)){
+      panel(240);
+      if(floor(i,14)){
+        box(x,289,24,23,teal);r(x,292,24,2,gold);
+        panel(384);
+      }
+    }
+    if(top<120)continue;
+    panel(648);
+    if(!floor(i,21)&&!south.some(col=>Math.abs(col-i)<=1))panel(479);
+    if(south.includes(i)){
+      const idx=s.doors.indexOf(i);
+      box(x-24,456,72,72,themes[Math.floor(idx/4)]);
+      box(x-8,472,40,56,'#945047');box(x-3,476,30,52,ink);
+      r(x,480,24,16,'#83dbdf');r(x+2,480,4,16,paper);r(x+20,508,4,3,gold);
+      box(x-20,459,64,14,gold);label(s.hall.signs[idx],x+12,469);
+      label('▲',x+12,536);
+    }
+  }
+  for(const col of spines){
+    const mid=col*24+12;
+    if(floor(col+3,14)){
+      box(mid-41,342,82,14,teal);label('◀ CROSS HALL ▶',mid,352,paper);
+    }
+    for(const y of [230,548]){box(mid-19,y-7,38,13,teal);label(y===230?'▼ S':'▲ N',mid,y+3,paper)}
+    for(let j=10;j<=21;j++)for(const side of [-1,1]){
+      if(floor(col+side*3,j))continue;
+      const x=mid+(side<0?-96:60),y=j*24;
+      box(x,y,36,24,era==='paper'?'#ae8047':j%2?'#5fbab0':'#43a29e');
+      r(x+3,y+2,30,2,'#98edd7');
+      for(let k=0;k<3;k++)r(x+5,y+6+3*k,6,1,ink);
+      box(x+14,y+6,18,10,paper);label(400+spines.indexOf(col)*24+(side>0?12:0)+j,x+23,y+14,ink,8);
+      r(x+7,y+16,4,4,ink);r(x+8,y+16,1,3,gold);
+    }
+  }
+}
+export function paint(canvas, s, now, target, partner, offset=0, top=0) {
   c = canvas.getContext("2d");
   const p = s.me;
-  c.save();c.translate(-offset,0);
+  c.save();c.translate(-offset,-top);
+  if(!p.room)r(offset,top,408,240,"#403454");
   const start=Math.floor(offset/24);
   for (let i = start; i <= start+17; i++)
-    for (let j = 3; j < 10; j++) {
+    for (let j = Math.max(3,Math.floor(top/24)); j <= Math.floor(top/24)+10; j++) {
+      if(!p.room&&!floor(i,j))continue;
       let x = i * 24,
         y = j * 24;
       const floors={paper:['#dfc184','#e4ce9e'],flip:['#afcec3','#e4e8cd'],modern:['#b8cbe1','#ece0c9']};
@@ -261,6 +310,7 @@ export function paint(canvas, s, now, target, partner, offset=0) {
       r(x + 3, y + 3, 6, 1, paper);
     }
   hall(p.room,s.rooms,s.hall,s.doors);
+  if(!p.room)crossroads(s,start,top);
   if(!p.room && p.locker){
     const x=p.locker.x*24+12;
     box(x-10,17,20,49,{Blue:'#4c9cde',Mint:'#71d4ba',Coral:'#ff8675',Plum:'#b795eb'}[p.locker.theme]);
@@ -304,7 +354,7 @@ export function paint(canvas, s, now, target, partner, offset=0) {
           : q.name + (q.mode === "NPC" ? "" : ` · ${modeLabel(q.mode)}`),
       width = text.length * 5 + 6,
       ax = Math.min(offset+406 - width / 2, Math.max(offset+width / 2 + 2, x));
-    if (q === p && y < 220) y += 40;
+    if (q === p && y-top < 220) y += 40;
     box(ax - width / 2, y - 31, width, 12, q === p ? gold : ink);
     label(text, ax, y - 22, q === p ? ink : paper, 8);
     if (q.mode === "NPC" && p.helped[q.id] === s.day)
@@ -398,4 +448,53 @@ export function stage(canvas, scene, speaker, t) {
     const x=22+46*i;actor(x,129+i%2*11,[1,2,3,1,2,3,0][i],role,false,2);
     if(scene === "phones" && t>i*.21){box(x+9,108,12,20,ink);r(x+11,110,8,14,sky);}
   });
+}
+// Phone-only map. Return hit rectangles in CSS pixels, not device pixels.
+export function drawAtlas(canvas,data,center,here,zoom,t,selected,look){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  c=canvas.getContext('2d');
+  const X=x=>Math.round(w/2+(x-center.x)*zoom),Y=y=>Math.round(h/2+(y-center.y)*zoom);
+  r(0,0,w,h,'#101124');
+  for(let a=-34;a<=50;a+=3)for(let b=0;b<=30;b+=3)r(X(a),Y(b),2,2,'#232840');
+  for(const [a,b] of data.tiles){
+    const x=X(a-.5),y=Y(b-.5),size=Math.ceil(zoom);
+    r(x,y,size,size,(a+b)%2?'#ffe0a8':'#facf92');
+    if(!floor(a,b-1))r(x,y,size,3,'#529cc0');
+    if(!floor(a,b+1))r(x,Y(b+.5)-3,size,3,'#529cc0');
+    if(!floor(a-1,b))r(x,y,3,size,teal);
+    if(!floor(a+1,b))r(X(a+.5)-3,y,3,size,teal);
+  }
+  const pins=[];
+  for(const place of data.places){
+    const u=X(place.x),y=Y(place.y),v=y-(zoom<7?14:24);
+    const active=selected?.x===place.x&&selected.y===place.y;
+    const color=active||place.room==='locker'?gold:'#92e1d1';
+    r(u-1,v,3,y-v,ink);box(u-4,y-4,9,9,color);
+    if(zoom<7){
+      const size=place.room==='locker'?7:5;
+      box(u-Math.floor(size/2),v-5,size,10,color);
+      pins.push({u,v,width:Math.min(12,zoom*(place.room==='locker'?1:2)),place});
+      continue;
+    }
+    box(u-8,v-9,17,18,ink);box(u-6,v-7,13,14,color);
+    if(place.room==='locker'){
+      for(let i=0;i<3;i++)r(u-3,v-5+i*2,7,1,ink);
+      r(u+2,v+2,2,3,ink);
+    }else{
+      r(u-4,v-4,9,5,'#447395');r(u+2,v+2,2,2,ink);
+    }
+    pins.push({u,v,width:Math.min(17,zoom*2),place});
+    if(active||zoom>=12){
+      const text=place.name,width=text.length*6+10;
+      const left=Math.max(1,Math.min(w-width-1,u-width/2));
+      if(u<0||u>w)continue;
+      const top=v-28-(place.room==='locker'?36:(Math.floor(place.x/4)&1)*18);
+      box(left,top,width,16,color);label(text,left+width/2,top+12,ink,10);
+      pins.push({u:left+width/2,v:top+8,width:width/2,place});
+    }
+  }
+  const x=X(here.x),y=Y(here.y);
+  c.beginPath();c.arc(x,y-3,13+2*Math.sin(t/200),0,Math.PI*2);c.lineWidth=2;c.strokeStyle=pink;c.stroke();
+  kid(x,y,look);return pins;
 }
