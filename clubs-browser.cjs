@@ -58,9 +58,28 @@ const { spawn } = require("node:child_process");
         page.screenshot({ path: `data/screens/${name}-${width}.png` });
       await click('Phone');
       await shot('phone');
+      await page.setViewportSize({width,height:480});
+      const pane=page.locator('[data-handset=launcher] #content');
+      const button=await page.getByRole('button',{name:'Money',exact:true}).boundingBox();
+      const x=button.x+button.width/2,y=button.y+button.height/2;
+      if(width===1200){
+        await page.mouse.move(x,y);await page.mouse.down();
+        await page.mouse.move(x,y-115,{steps:8});await page.mouse.up();
+      }else{
+        const session=await page.context().newCDPSession(page);
+        const touch=(type,dy)=>session.send('Input.dispatchTouchEvent',{
+          type,touchPoints:dy===undefined?[]:[{x,y:y-dy}]});
+        await touch('touchStart',0);await touch('touchMove',50);
+        await touch('touchMove',115);await touch('touchEnd');
+      }
+      await page.waitForTimeout(250);
+      assert.ok(await pane.evaluate(el=>el.scrollTop>30),`drag launcher at ${width}`);
+      assert.equal(await pane.evaluate(el=>getComputedStyle(el).scrollbarWidth),'none');
+      await page.setViewportSize({width,height:820});
+      await pane.evaluate(el=>el.scrollTop=0);
       await click('Schedule');
       await click('All apps');
-      await click('General Co-op');
+      await click('Money');
       await shot('home');
       assert.equal(await page.locator('dialog').evaluate(d=>getComputedStyle(d).backgroundColor),'rgb(248, 245, 233)');
       await click('Fund');await shot('fund');

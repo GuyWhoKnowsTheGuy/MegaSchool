@@ -112,6 +112,21 @@ const { once } = require("node:events");
         });
       });
       assert.ok(banks.every(count=>count>500),JSON.stringify(banks));
+      // A complete horizontal locker has a 24-pixel base, 54-pixel body
+      // and two gold trim rows. Check every visible bank, not just its color.
+      const panels=await map.evaluate(canvas=>{
+        const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
+        const bytes=ctx.getImageData(0,0,w,h).data;
+        const gold=(x,y)=>{const i=(y*w+x)*4;return bytes[i]===255&&bytes[i+1]===202&&bytes[i+2]===82};
+        const found=[];
+        for(let y=1;y<h;y++)for(let x=0;x<w;x+=24){
+          if(!gold(x,y)||!gold(x,y-1))continue;
+          const i=((y-48)*w+x+4)*4;
+          if(bytes[i]===144&&bytes[i+1]===222&&bytes[i+2]===235&&gold(x+23,y))found.push(y);
+        }
+        return found;
+      });
+      assert.ok(panels.some(y=>y<120)&&panels.some(y=>y>200),`Full locker bases: ${panels}`);
     };
     await checkLockers();
     await page.keyboard.down('ArrowDown');await until(p=>p.y>=18);await page.keyboard.up('ArrowDown');

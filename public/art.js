@@ -198,10 +198,13 @@ const pos = new Map();
 export const modeLabel = (mode) => mode === "AI" ? "Auto" : mode;
 
 // One set of walls for every wing. Only draw along exposed floor edges.
-function hallway(s,start){
+function hallway(s,offset,top){
+  const start=Math.floor(offset/24);
+  const fits=(x,y,w,h)=>x>=offset&&x+w<=offset+408&&y>=top&&y+h<=top+312;
   const era=s.hall.era;
   const color={paper:'#945b3b',flip:'#28674e',modern:'#30588e'}[era]||teal;
   function bank(x,y,number){
+    if(!fits(x,y,24,54))return;
     box(x,y,24,54,ink);
     c.save();c.translate(x,y-15);c.scale(1.5,1);locker(0,number,era);c.restore();
     box(x+3,y+18,18,10,paper);label(number,x+12,y+26,ink,8);
@@ -216,33 +219,20 @@ function hallway(s,start){
   }
   for(let i=Math.max(s.hall.min,start-2);i<=Math.min(s.hall.max,start+19);i++){
     const x=i*24,n=i-s.hall.min;
-    for(const [row,bottom] of [[3,9],[13,17],[22,26]]){
-      if(!floor(i,row))continue;
-      if(!floor(i,row-1)){
-        const index=s.doors.indexOf(i);
-        if(index>=0&&(row===3||row===22&&south.includes(i)))doorway(x,row*24,index);
-        else {
-          // Narrow banks next to classroom doors leave room for their frames.
-          const doors=row===3?s.doors:row===22?south:[];
-          const left=doors.includes(i-1),right=doors.includes(i+1);
-          if(left||right){
-            c.save();c.translate(x+(left?13:0),row*24-54);c.scale(.46,1);
-            bank(0,0,100+row*10+n);c.restore();
-          }else if(row===13){
-            c.save();c.translate(x,row*24-36);c.scale(1,36/54);
-            bank(0,0,100+row*10+n);c.restore();
-          }else bank(x,row*24-54,100+row*10+n);
-        }
-      }
-      if(!floor(i,bottom+1)){
-        // Opposing walls share the space between corridors.
-        const edge=(bottom+1)*24;
-        c.save();c.translate(x,edge);
-        if(row===13)c.scale(1,26/54);
-        if(row===3&&floor(i,13))c.scale(1,36/54);
-        bank(0,0,500+row*10+n);c.restore();
-      }
-    }
+    // A door frame takes the neighboring half-tile on each side. Leave
+    // those margins clear rather than compressing another locker into them.
+    const beside=(doors)=>doors.some(col=>Math.abs(col-i)<=1);
+    const index=s.doors.indexOf(i);
+    if(index>=0)doorway(x,72,index);
+    else if(!beside(s.doors)&&i!==s.me.locker.x)bank(x,18,130+n);
+    if(south.includes(i))doorway(x,528,index);
+    bank(x,648,720+n);
+
+    // Each partition is one full-size bank visible from either corridor.
+    // Reserve the ends for the side-facing lockers at each intersection.
+    if(spines.some(col=>Math.abs(col-i)<=4))continue;
+    bank(x,249,530+n);
+    if(!beside(south))bank(x,453,630+n);
   }
   for(const [index,col] of spines.entries()){
     const mid=col*24+12;
@@ -255,6 +245,7 @@ function hallway(s,start){
     for(let j=10;j<=21;j++)for(const side of [-1,1]){
       if(floor(col+side*3,j))continue;
       const x=mid+(side<0?-96:60),y=j*24;
+      if(!fits(x,y,36,24))continue;
       box(x,y,36,24,era?color:j%2?'#5fbab0':'#43a29e');
       r(x+3,y+2,30,2,'#98edd7');
       for(let k=0;k<3;k++)r(x+5,y+6+3*k,6,1,ink);
@@ -283,12 +274,13 @@ export function paint(canvas, s, now, target, partner, offset=0, top=0) {
       r(x + 3, y + 3, 6, 1, paper);
     }
   if(p.room)hall(p.room,s.rooms,s.hall,s.doors);
-  else hallway(s,start);
-  if(!p.room && p.locker){
+  else hallway(s,offset,top);
+  if(!p.room && p.locker && top<=5 && p.locker.x*24>=offset && p.locker.x*24+24<=offset+408){
     const x=p.locker.x*24+12;
     box(x-10,17,20,49,{Blue:'#4c9cde',Mint:'#71d4ba',Coral:'#ff8675',Plum:'#b795eb'}[p.locker.theme]);
     for(let j=0;j<3;j++) r(x-6,22+j*3,12,1,ink);
-    box(x-15,5,30,13,gold);label('#'+p.locker.number,x,15);
+    const tag=Math.min(offset+393,Math.max(offset+15,x));
+    box(tag-15,5,30,13,gold);label('#'+p.locker.number,tag,15);
     r(x+4,42,4,7,ink);
     if(!p.locker.read){box(x-9,33,18,11,paper);label('✉',x,42,ink,12)}
   }

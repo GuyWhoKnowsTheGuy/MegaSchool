@@ -591,17 +591,20 @@ function showSoul() {
       }
     });
   }
+}
+function registrationHelp(){
+  if(!s.me.family)return;
   for(const parent of ['Mom','Dad']){
     const q=s.me.family[parent];
     if(q.reply)el('p',`${parent}: “${q.reply}”`).className='family-reply';
     else if(s.me.mode==='Live' && s.me.account?.balance<0)btn(`Ask ${parent} about registration`,()=>{
-      show('Ask '+parent+'?');
+      handset('Ask '+parent+'?','finance');
       el('p',`Share your outstanding registration balance with ${parent} and ask for help? You can ask each parent once. Only ${parent} will hear this request.`);
-      btn('Not now',()=>showSoul());
+      btn('Not now',()=>coop());
       btn(`Tell ${parent} and ask`,event=>{
         const button=event.currentTarget;
         button.disabled=true;
-        send('askFee',{parent},()=>{if(button.isConnected && dialog.open)showSoul()}).finally(()=>button.disabled=false);
+        send('askFee',{parent},()=>{if(button.isConnected && dialog.open)coop()}).finally(()=>button.disabled=false);
       }).className='gold';
     });
   }
@@ -635,7 +638,7 @@ function askQuestion(fromSoul,parent=null) {
       if (!group.isConnected) return;
       dialog.oncancel = null;
       $('close').hidden = false;
-      if (fromSoul || choice !== undefined) showSoul();
+      if (fromSoul) showSoul();
       else closeDialog();
     }).then(() => {
       if (!group.isConnected) return;
@@ -823,6 +826,41 @@ setInterval(() => {
 }, 1500);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 const money = (cents) => dollars.format(cents / 100);
+// Touch retains native momentum. Capture a mouse only after a deliberate
+// drag so short clicks still activate the original button, not its parent.
+let phoneDrag=null;
+content.addEventListener('pointerdown',e=>{
+  if(!dialog.dataset.handset || e.pointerType!=='mouse' || e.button!==0 ||
+     e.target.closest('input,textarea,select,[contenteditable],#atlas'))return;
+  const chat=e.target.closest('.family-chat');
+  const pane=chat && chat.scrollHeight>chat.clientHeight ? chat : content;
+  if(pane.scrollHeight<=pane.clientHeight)return;
+  phoneDrag={id:e.pointerId,y:e.clientY,top:pane.scrollTop,pane,active:false};
+});
+window.addEventListener('pointermove',e=>{
+  const d=phoneDrag;
+  if(!d || d.id!==e.pointerId)return;
+  if(!e.buttons || !dialog.open || !dialog.dataset.handset)return endPhoneDrag();
+  const dy=d.y-e.clientY;
+  if(!d.active){
+    if(Math.abs(dy)<6)return;
+    d.active=true;
+    content.setPointerCapture(d.id);
+    content.classList.add('dragging');
+    window.getSelection()?.removeAllRanges();
+  }
+  d.pane.scrollTop=d.top+dy;
+});
+function endPhoneDrag(e){
+  if(!phoneDrag || (e?.pointerId!=null && e.pointerId!==phoneDrag.id))return;
+  phoneDrag=null;
+  content.classList.remove('dragging');
+}
+for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,endPhoneDrag);
+content.addEventListener('lostpointercapture',endPhoneDrag);
+dialog.addEventListener('close',endPhoneDrag);
+content.addEventListener('dragstart',e=>{if(phoneDrag)e.preventDefault()});
+
 // The handset uses school time and game state, never device data.
 function handset(title,screen){
   show(title);
@@ -1177,7 +1215,7 @@ function phone(){
     el('div',name,icon);
     if(notify) art.className='badge';
   }
-  app('General Co-op','#73e3bf','M16 28V16Q4 17 4 6Q16 6 16 16Q16 3 28 3Q28 16 16 16M7 28H25M6 23H26',()=>coop(),b?.sales&&!b.buyer);
+  app('Money','#73e3bf','M16 28V16Q4 17 4 6Q16 6 16 16Q16 3 28 3Q28 16 16 16M7 28H25M6 23H26',()=>coop(),b?.sales&&!b.buyer);
   app('Clubs','#ffac73','M11 16a5 5 0 1 0 0-10a5 5 0 1 0 0 10M3 27v-3q8-10 16 0v3ZM20 7q9 4 1 9M23 20q6 2 6 7h-5',clubs,s.me.pending);
   app('Notebook','#ffdc79','M7 4H26V28H7ZM12 4V28M4 10H9M4 16H9M4 22H9M16 11H22M16 16H20',journal);
   app('Soul','#ff90ae','M16 27L5 16C-3 5 12 0 16 10C20 0 35 5 27 16ZM12 16H20M16 12V20',showSoul);
@@ -1196,7 +1234,7 @@ function phone(){
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
   el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);
 }
-function finance(page,title='General Co-op'){
+function finance(page,title='Money'){
   handset(title,'finance');
   const tabs=document.createElement('div');tabs.className='bankTabs';dialog.append(tabs);
   for(const label of ['Home','Business','Fund','About']){
@@ -1219,6 +1257,8 @@ function coop(page='Home',selected) {
       const bar=el('progress','',hero);bar.max=account.fee;bar.value=Math.max(0,account.fee+balance);bar.setAttribute('aria-label','Registration paid');
       el('span',balance<0?`${dollars.format(-balance)} due · Day ${account.dueDay}`:'Registration paid ✓',hero);
     }
+    registrationHelp();
+    el('h3','General Co-op');
     card('Dividends received',money(s.me.dividends||0));
     if(live) {
       if(f.member)btn('Manage dividends',()=>{
