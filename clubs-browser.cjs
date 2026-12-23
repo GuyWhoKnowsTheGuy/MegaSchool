@@ -87,6 +87,7 @@ const { spawn } = require("node:child_process");
       await page.reload();
       await click("Phone");
       await page.getByText("Clubs", { exact: true }).first().tap();
+      await click("The Side Hustlers");
       await click("Meet General Co-op");await click("Business");
       await page.getByText(/You own 90%/).waitFor();
       await click('Student market');await page.getByText(/Team shirts · stall/).first().waitFor();
@@ -95,6 +96,8 @@ const { spawn } = require("node:child_process");
       await click("All apps");
       await click("Clubs");
       await shot("clubs");
+      assert.equal(await page.getByText("Election", {exact:true}).count(),0);
+      await click("STEAM Punks");
       await click("Election");
       await click("How voting works");
       for (let i = 20; i <= 24; i++) {
@@ -146,6 +149,8 @@ const { spawn } = require("node:child_process");
       }
       await poll(1, [a, b]);
       await click("All clubs");
+      assert.equal(await page.getByText("Election", {exact:true}).count(),0);
+      await click("STEAM Punks");
       await click("Election");
       await click("2. Bea");
       await click("How voting works");

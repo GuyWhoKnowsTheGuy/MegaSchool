@@ -24,7 +24,9 @@ function btn(text, fn, parent) {
   b.onclick = fn;
   return b;
 }
+let phoneOpen=false, releaseReel=null;
 function show(title) {
+  if(!dialog.open) phoneOpen=false;
   delete dialog.dataset.handset;
   dialog.querySelectorAll('.phoneTop,.bankTabs').forEach(node=>node.remove());
   content.scrollTop=0;
@@ -35,7 +37,13 @@ function show(title) {
   dialog.scrollTop = 0;
   if (!dialog.open) dialog.showModal();
 }
-$("close").onclick = () => dialog.close();
+$("close").onclick = () => {
+  if (phoneOpen && dialog.dataset.handset !== 'launcher') {
+    dialog.oncancel=null;
+    releaseReel?.();
+    phone();
+  } else dialog.close();
+};
 function schoolOffice(question, ...paragraphs) {
   show("★ SCHOOL OFFICE");
   el("h3", question);
@@ -553,33 +561,26 @@ function reflectionHeading(title,app=false,role=null) {
   heading.tabIndex = -1;
   heading.focus();
 }
-function showSoul(parent=null) {
-  // The launcher supplies a click event, never an identity.
-  if (!['Mom','Dad'].includes(parent)) parent=null;
-  const name=parent||s.me.name;
-  const q=parent?s.me.family[parent]:s.me.reflection;
-  reflectionHeading(`${name}’s Soul`,true,parent);
-  const tabs=el('div','');tabs.className='family-tabs';
-  for (const role of [null,'Mom','Dad']) {
-    const tab=btn(role||'Me',()=>showSoul(role),tabs);
-    if (role===parent)tab.setAttribute('aria-current','page');
+function showSoul() {
+  reflectionHeading(`${s.me.name}’s Soul`,true);
+  phoneOpen=true;
+  const portraits=[];
+  for (const parent of [null,'Mom','Dad']) {
+    const name=parent||s.me.name;
+    const q=parent?s.me.family[parent]:s.me.reflection;
+    if(q.summary){ portraits.push({name,q,parent});continue; }
+    const tile=btn('',()=>askQuestion(true,parent));
+    tile.id=parent?'soul-'+parent:'another-question';
+    tile.className='discovery-tile soul-tile';
+    el('b',name,tile);
+    if(!parent && s.campus)el('small','Who I was',tile);
+    el('span',q.prompt,tile).className='prompt';
+    el('small',`${q.answered} of ${q.total} questions answered`,tile);
   }
-  if(parent) {
-    el('small',`Answer from your memories of your actual ${parent==='Mom'?'mother':'father'}. Use Later if you’re unsure. The same Soul carries across worlds, not private memories.`);
-    if(q.reply)el('p',`${parent}: “${q.reply}”`).className='family-reply';
-    else if(s.me.mode==='Live' && s.me.account?.balance<0)btn('Ask about registration',()=>{
-      show('Ask '+parent+'?');
-      el('p',`Share your outstanding registration balance with ${parent} and ask for help? You can ask each parent once. Only ${parent} will hear this request.`);
-      btn('Not now',()=>showSoul(parent));
-      btn(`Tell ${parent} and ask`,event=>{
-        const button=event.currentTarget;
-        button.disabled=true;
-        send('askFee',{parent},()=>{if(button.isConnected && dialog.open)showSoul(parent)}).finally(()=>button.disabled=false);
-      }).className='gold';
-    });
-  }
-  if(!parent)el('small',s.campus?'Who I was':'Who I aspire to be');
-  if (q.summary) {
+  for(const {name,q,parent} of portraits){
+    el('h3',`How ${name} Shows Up to Others`);
+    const story=el('div','');story.className='reflection-story';
+    for(const paragraph of q.summary)el('p',paragraph,story);
     if(!parent && s.me.comparison)btn('My reflections',()=>{
       handset('My reflections','app');
       el('p','How you remember yourself and how you want to respond. Neither is a score.');
@@ -588,32 +589,30 @@ function showSoul(parent=null) {
         el('p','Who I was · '+pair.past,row);el('small','Who I aspire to be · '+pair.aspiration,row);
       }
     });
-    el('h3',`How ${name} Shows Up to Others`);
-    const story = el('div','');
-    story.className = 'reflection-story';
-    for (const paragraph of q.summary) el('p',paragraph,story);
-    return;
   }
-  el('p',`Every answer helps shape how ${name} responds to the world. Answers are permanent.`);
-  const progress = el('div','');
-  progress.className = 'soul-progress';
-  el('strong',`${q.answered} of ${q.total} questions answered`,progress);
-  const bar = el('progress','',progress);
-  bar.setAttribute('aria-label','Questions answered');
-  bar.max = q.total;
-  bar.value = q.answered;
-  const more = btn(q.answered ? 'Answer another question' : 'Answer a question', () => askQuestion(true,parent));
-  more.className = 'gold';
-  more.id = 'another-question';
+  for(const parent of ['Mom','Dad']){
+    const q=s.me.family[parent];
+    if(q.reply)el('p',`${parent}: “${q.reply}”`).className='family-reply';
+    else if(s.me.mode==='Live' && s.me.account?.balance<0)btn(`Ask ${parent} about registration`,()=>{
+      show('Ask '+parent+'?');
+      el('p',`Share your outstanding registration balance with ${parent} and ask for help? You can ask each parent once. Only ${parent} will hear this request.`);
+      btn('Not now',()=>showSoul());
+      btn(`Tell ${parent} and ask`,event=>{
+        const button=event.currentTarget;
+        button.disabled=true;
+        send('askFee',{parent},()=>{if(button.isConnected && dialog.open)showSoul()}).finally(()=>button.disabled=false);
+      }).className='gold';
+    });
+  }
 }
 function askQuestion(fromSoul,parent=null) {
   const q = parent?s.me.family[parent]:s.me.reflection;
-  if (q.summary) return showSoul(parent);
-  $('close').hidden = true;
+  if (q.summary) return showSoul();
+  $('close').hidden = !fromSoul;
   const title = parent ? `What would ${parent} have done?` : s.campus ? 'What would you have done?' : `What would ${s.me.name} do?`;
   reflectionHeading(fromSoul ? title : 'Question of the Day',false,parent);
   if (!fromSoul) el('h3',title);
-  el('small',parent?`Think of your actual ${parent==='Mom'?'mother':'father'} as you remember them.`:s.campus?'Who I was · What would you have done back then?':'Who I aspire to be · How would you like to respond?');
+
   el('p',q.prompt).className = 'situation';
   const group = el('div','');
   group.className = 'responses';
@@ -628,18 +627,15 @@ function askQuestion(fromSoul,parent=null) {
     if (parent && choice===undefined) {
       dialog.oncancel=null;
       $('close').hidden=false;
-      return showSoul(parent);
+      return showSoul();
     }
     const op = parent?'parentAnswer':choice === undefined ? 'later' : 'answer';
     send(op, {id:q.id,choice,parent}, () => {
       if (!group.isConnected) return;
       dialog.oncancel = null;
       $('close').hidden = false;
-      if ((parent?s.me.family[parent]:s.me.reflection).summary) showSoul(parent);
-      else if (fromSoul) {
-        showSoul(parent);
-        $('another-question').focus();
-      } else closeDialog();
+      if (fromSoul || choice !== undefined) showSoul();
+      else closeDialog();
     }).then(() => {
       if (!group.isConnected) return;
       for (const b of buttons) b.disabled = false;
@@ -684,7 +680,7 @@ function journal() {
   el("h3", "Activity");
   for (const e of s.me.log.slice(0, 10))
     el("article", `Day ${e.day} ${e.time} · ${modeLabel(e.actor)} — ${activityText(e)} (${e.why})`);
-  el("h3", "Private contributions");
+  if (s.me.ledger.length) el("h3", "Private contributions");
   for (const e of s.me.ledger)
     el(
       "article",
@@ -1051,14 +1047,14 @@ function familyThread(thread){
   }
 }
 function schools(selected=null){
-  handset('Schools','app');
+  handset('Schoolverse','app');
   const wait=el('p','Loading nominations…');
   send('schools',{},()=>{
     if(wait.isConnected && dialog.open)schoolList(s.schools,selected);
   });
 }
 function schoolList(rows,selected){
-  handset('Schools','app');
+  handset('Schoolverse','app');
   btn('School universes',campus.index).className='gold';
   el('small','Free interest poll · Not enrollment or proof of attendance. No school has authorized a virtual campus here.');
   const live=s.me.mode==='Live';
@@ -1112,6 +1108,7 @@ function nominateSchool(){
 }
 function phone(){
   handset(`${s.me.name}’s ${s.campus?.device||'phone'}`,'launcher');if(s.campus?.era!=='paper')wallpaper();
+  phoneOpen=true;
   if(s.campus)el('div',s.campus.id).className='school-mark';
   el('div',s.time).id='schoolTime';
   el('div',`Day ${s.day} · ${s.period}`).id='schoolPeriod';
@@ -1138,7 +1135,7 @@ function phone(){
   app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
   app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
   grid.lastElementChild.firstElementChild.id='family-app';
-  app('Schools','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
+  app('Schoolverse','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
   app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
@@ -1358,8 +1355,34 @@ function clubs() {
   handset("Clubs","app");
   if (s.me.mode === "AI") el("p", "Go Live first to make decisions.");
   s.clubs.forEach((c, club) => {
+    const tile=btn('',()=>clubDetails(club));
+    tile.className='discovery-tile club-tile';
+    el('b',c.name,tile);
+    const description=c.description || 'Student-run club. Meet members and start a project.';
+    el('span',description.split(/(?<=[.!?])\s+/).slice(0,2).join(' '),tile);
+  });
+  if (s.me.mode === "Live") {
+    const name = el("input", "");
+    name.placeholder = "New club name";
+    const description = el("textarea", "");
+    description.placeholder = "What does your club do?";
+    description.maxLength = 220;
+    btn("Create & join", () =>
+      send(
+        "create",
+        { name: name.value, description: description.value },
+        clubs,
+      ),
+    );
+  }
+}
+function clubDetails(club) {
+    const c=s.clubs[club];
+    handset(c.name,'app');
+    btn('All clubs',clubs);
+    const refresh=()=>{if(dialog.open && row.isConnected)clubDetails(club)};
     const row = el("article", "");
-    el("h3", `${c.name} · ${c.count} members`, row);
+    el("b", `${c.count} members`, row);
     el(
       "p",
       c.description || "Student-run club. Meet members and start a project.",
@@ -1386,30 +1409,15 @@ function clubs() {
     }
     if (s.me.mode === "Live") {
       if (!c.joined)
-        btn("Join " + c.name, () => send("join", { club }, clubs), row);
+        btn("Join " + c.name, () => send("join", { club }, refresh), row);
       else {
         if (!c.worked)
-          btn("Paint a tile", () => send("project", { club }, clubs), row);
+          btn("Paint a tile", () => send("project", { club }, refresh), row);
         else el("small", "Tile added today!", row);
-        btn("Leave", () => send("leave", { club }, clubs), row);
+        btn("Leave", () => send("leave", { club }, refresh), row);
       }
     }
     btn("Election", () => election(club), row).className = "gold";
-  });
-  if (s.me.mode === "Live") {
-    const name = el("input", "");
-    name.placeholder = "New club name";
-    const description = el("textarea", "");
-    description.placeholder = "What does your club do?";
-    description.maxLength = 220;
-    btn("Create & join", () =>
-      send(
-        "create",
-        { name: name.value, description: description.value },
-        clubs,
-      ),
-    );
-  }
 }
 function election(club, rank = []) {
   const c = s.clubs[club],
@@ -1512,6 +1520,7 @@ function reel(title, count, draw, back, { holdLast = false } = {}) {
   );
   btn("Skip", finish, controls);
   function release() {
+    releaseReel=null;
     generation++;
     clearTimeout(timer);
     audio?.close();
@@ -1521,6 +1530,7 @@ function reel(title, count, draw, back, { holdLast = false } = {}) {
     release();
     back();
   }
+  releaseReel=release;
   dialog.addEventListener("close", release);
   async function step(index, hold) {
     clearTimeout(timer);

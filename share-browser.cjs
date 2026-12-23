@@ -99,7 +99,7 @@ const { once } = require("node:events");
       console.log("QR decoded independently");
     }
     await host.locator('#close').tap();
-    await click(host,'Phone');await click(host,'Schools');await click(host,'Nominate a school');
+    await click(host,'Phone');await click(host,'Schoolverse');await click(host,'Nominate a school');
     await host.getByLabel('Official school name').fill('North Star High School');
     await host.getByLabel('City or town').fill('Evanston');await host.getByLabel('State or region').fill('Illinois');
     await click(host,'Submit nomination');
@@ -120,6 +120,8 @@ const { once } = require("node:events");
     await click(guest,'Vote for this school');await guest.getByText('1 vote · Collecting votes').waitFor();
     await guest.getByLabel('Search nominations').fill('missing');await guest.getByText('No matching nominations.').waitFor();
     await guest.getByLabel('Search nominations').fill('Evanston');await guest.getByText('Voted',{exact:true}).waitFor();
+    await host.locator("#close").tap();
+    await host.locator(".apps").waitFor();
     await host.locator("#close").tap();
     await click(host, "Share MegaSchool");
     await host.getByText("Successful invitations: 1").waitFor();

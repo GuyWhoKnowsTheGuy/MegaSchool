@@ -184,15 +184,19 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator('dialog[open]').count(),0,'No automatic question after registration');
     const soul = page.getByRole('button',{name:'Soul',exact:true});
     await click('Phone'); await click('Notebook');
-    assert.doesNotMatch(await page.innerText('#content'),/Answer another question|Refine instructions/);
+    assert.doesNotMatch(await page.innerText('#content'),/Private contributions|Refine instructions/);
     await page.locator('#close').tap();
-    await click('Phone'); await soul.tap();
+    await page.locator('.apps').waitFor(); await soul.tap();
     assert.match(await page.innerText('#content'),/0 of 30 questions answered/);
     await shot('soul-phone');
-    const another = page.getByRole('button',{name:/^Answer (another|a) question$/});
+    const another = page.locator('#another-question');
+    assert.equal(await page.locator('.soul-tile').count(),3);
+    const preview = await another.locator('.prompt').innerText();
     await another.tap();
     const question = page.getByRole('dialog', {name:'What would Clover do?'});
     const firstPrompt = await question.locator('.situation').innerText();
+    assert.equal(firstPrompt,preview);
+    assert.doesNotMatch(await question.innerText(),/Who I aspire/);
     assert.match(firstPrompt,/Clover/);
     await shot('reflection-phone');
     await question.getByRole('button',{name:'Later'}).tap();
@@ -255,6 +259,7 @@ const { chromium } = require("playwright"),
     await page.getByText("Saved in your private notebook.").waitFor();
     await click("Goodbye");
     await click("Phone"); await click("Notebook");
+    await page.getByText("Private contributions", {exact:true}).waitFor();
     await shot("story");
     await page.route("**/intro.json", route => route.fulfill({json:[{line:"Revised screenplay",seconds:4}]}));
     await click("Watch again");
@@ -338,6 +343,9 @@ const { chromium } = require("playwright"),
     await arrive(0,8,6);
     console.log("Touch routes, classmate, board, exits, retarget and keyboard cancel passed");
     await click("Phone"); await click("Clubs");
+    assert.equal(await page.locator(".club-tile").count(),3);
+    assert.doesNotMatch(await page.innerText("#content"), /President:|Shared mosaic|Join STEAM/);
+    await click("STEAM Punks");
     await click("Join STEAM Punks");
     await click("Paint a tile");
     await click("Election");
@@ -353,6 +361,8 @@ const { chromium } = require("playwright"),
     await page.getByText("Ballot received", { exact: false }).waitFor();
     const electionDeadline = Date.now() + 60000;
     await shot("vote");
+    await page.locator("#close").click();
+    await page.locator(".apps").waitFor();
     await page.locator("#close").click();
     await page.waitForTimeout(200);
     for (const key of [
@@ -400,6 +410,7 @@ const { chromium } = require("playwright"),
     await away.getByText("Create & join").click();
     await away.waitForSelector("text=Kite Crew");
     await away.waitForTimeout(Math.max(0, electionDeadline - Date.now()));
+    await away.getByText("STEAM Punks", {exact:true}).click();
     await away.getByText("Election", { exact: true }).first().click();
     await away.getByText("Refresh results", { exact: true }).click();
     const winner = away.getByRole("heading", { name: /^Elected:/ });
@@ -413,7 +424,9 @@ const { chromium } = require("playwright"),
     try {
       const guest = await isolated.newPage();
       guest.setDefaultTimeout(3000);
+      guest.on("pageerror", console.error);
       await guest.goto("http://localhost:4287");
+      await guest.locator("#start:visible").waitFor();
       await guest.fill("#invite", "test-only");
       await guest.fill("#name", "Maple");
       await guest.check("#adult");
