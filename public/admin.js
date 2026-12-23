@@ -8,6 +8,7 @@ function clear() {
   clearTimeout(timer);
   rows = [];
   results.replaceChildren();
+  $("#private").replaceChildren();
   search.value = password.value = statusLine.textContent = '';
   panel.hidden = form.hidden = true;
 }
@@ -55,6 +56,7 @@ async function load(action) {
     rows = data;
     panel.hidden = false;
     render();
+    import('/private.js').then(({directory})=>{if(current===generation)return directory()}).catch(()=>{if(current===generation)statusLine.textContent='Private schools unavailable. Refresh to retry.'});
     timer = setTimeout(()=>{clear();form.hidden=false;},30*60000);
   } catch (e) {
     if (current !== generation) return;

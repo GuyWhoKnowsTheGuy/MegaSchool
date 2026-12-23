@@ -9,7 +9,7 @@ export async function makeVerifier(password) {
   return `${salt.toString('hex')}:${key.toString('hex')}`;
 }
 
-export function adminRoutes(verifier, publicHost, load) {
+export function adminRoutes(verifier, publicHost, load, manage) {
   const configured = /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(verifier ?? '');
   const cookie = publicHost ? '__Secure-mega_admin' : 'mega_admin';
   const attrs = `HttpOnly; SameSite=Strict; Path=/admin${publicHost ? '; Secure' : ''}`;
@@ -39,12 +39,17 @@ export function adminRoutes(verifier, publicHost, load) {
       res.setHeader('Set-Cookie', `${cookie}=; ${attrs}; Max-Age=0`);
       return finish(204);
     }
-    if (req.url !== '/admin/login') return finish(403);
+    if (!['/admin/login','/admin/private'].includes(req.url)) return finish(403);
     let body = '';
     req.setEncoding('utf8');
     for await (const part of req) {
       body += part;
       if (body.length > 4096) return finish(413);
+    }
+    if (req.url === '/admin/private') {
+      if (!(sessions.get(id) > Date.now())) return finish(401);
+      res.setHeader('Content-Type','application/json');
+      return res.end(JSON.stringify(manage(JSON.parse(body))));
     }
     const password = JSON.parse(body)?.password;
     if (typeof password !== 'string' || !password || password.length > 256) return finish(400);

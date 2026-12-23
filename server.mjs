@@ -2,6 +2,7 @@
 import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
+import { privateSchools, reservedSchool } from './private.mjs';
 import { adminRoutes } from './admin.mjs';
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -408,6 +409,7 @@ function schoolBoard(w,p,a) {
     }
     const name=field(a.name,90),city=field(a.city,55),region=field(a.region,55);
     const normalized=v=>v.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    check(!reservedSchool(name),'This name is unavailable.');
     check(!list.some(n=>[name,city,region].every((v,i)=>normalized(v)===normalized([n.name,n.city,n.region][i]))),
       'Already nominated. Search for it to vote.');
     check(list.filter(n=>n.by===p.id).length<5,'Five nominations per account during this playtest.');
@@ -417,7 +419,7 @@ function schoolBoard(w,p,a) {
     check(row && !row.voters.includes(p.id),'Unknown school or already voted.');
     row.voters.push(p.id);
   }
-  return list.map(({id,name,city,region,voters})=>({id,name,city,region,
+  return list.filter(n=>!reservedSchool(n.name)).map(({id,name,city,region,voters})=>({id,name,city,region,
     status:'Collecting votes',votes:voters.length,mine:voters.includes(p.id)}));
 }
 function evilleRegistration(tick, balance = 0) {
@@ -429,28 +431,30 @@ function evilleRegistration(tick, balance = 0) {
     acknowledged: false,
   };
 }
-function command(w, key, a, now, root, info, account, extra) {
+function command(w, key, a, now, root, info, account, extra, admission) {
   if (a.op === "enroll") {
-    check(a.adult === true, eligibilityWarning);
-    check(
-      a.eligibilityVersion === eligibility.version,
-      "Refresh the page to review the current eligibility statement.",
-    );
     let invitedBy;
-    if (a.referral !== undefined) {
-      const sponsor = typeof a.referral === 'string' && /^[0-9a-f]{48}$/.test(a.referral)
-        && w.players.find(q => q.shareCode === a.referral);
-      check(sponsor, 'Invitation no longer valid. Ask for a new link or use a code.');
-      invitedBy = sponsor.id;
-    } else check(a.invite === w.invite, "Check your invitation code and try again.");
+    if (!admission) {
+      check(a.adult === true, eligibilityWarning);
+      check(
+        a.eligibilityVersion === eligibility.version,
+        "Refresh the page to review the current eligibility statement.",
+      );
+      if (a.referral !== undefined) {
+        const sponsor = typeof a.referral === 'string' && /^[0-9a-f]{48}$/.test(a.referral)
+          && w.players.find(q => q.shareCode === a.referral);
+        check(sponsor, 'Invitation no longer valid. Ask for a new link or use a code.');
+        invitedBy = sponsor.id;
+      } else check(a.invite === w.invite, "Check your invitation code and try again.");
+    }
     checkName(w.players, a.name);
     check([0, 1, 2, 3].includes(a.look));
-    key = random();
+    if (!admission) key = random();
     const id = w.players.length + 1;
     w.players.push({
       id, invitedBy,
       account: evilleRegistration(w.tick),
-      attestation: {
+      attestation: admission ? {privateAdmission: admission.id} : {
         ...eligibility,
         playerId: id,
         acceptedAt: new Date(now).toISOString(),
@@ -477,7 +481,7 @@ function command(w, key, a, now, root, info, account, extra) {
   check(p, "Invite needed");
   const t = w.tick;
   const identity=account || p;
-  if (a.op === 'enroll') syncBilling(identity, billingMonth(now), now);
+  if (!admission && a.op === 'enroll') syncBilling(identity, billingMonth(now), now);
   if (info && info.era==='paper') {
     check(a.op!=='familyText' || (a.thread!=='Family' && !p.room && p.x===p.locker.x && p.y===3),'Send individual letters at your locker.');
     check(a.op!=='familyCall' || p.room===3,'Use the office landline.');
@@ -543,7 +547,7 @@ function command(w, key, a, now, root, info, account, extra) {
     p.pending = false;
   } else if (a.op === "wave") {
     const q = w.players.find((u) => u.id === a.id);
-    check(p.mode === "Live" && q !== p && near(p, q));
+    check(p.mode === "Live" && q && !q.inactive && q !== p && near(p, q));
     record(q, t, "Wave", p.name + " waved at you!", "Nearby greeting");
     record(p, t, "Wave", "Waved at " + q.name);
   } else if (["optIn","optOut","pitch","sell","offer","hire","work","buy","allocation","listStall"].includes(a.op)) {
@@ -581,7 +585,7 @@ function command(w, key, a, now, root, info, account, extra) {
       tick: t,
       students: npcs(t,info),
       people: w.players
-        .filter((q) => q !== p)
+        .filter((q) => q !== p && !q.inactive)
         .map((q) =>
           publicAvatar({
             ...q,
@@ -624,14 +628,15 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     );
   if (!load())
     save.run(JSON.stringify({ ...society(), start, tick: 0, players: [] }));
-  function sync(root,w,info,now,accounts){
+  function sync(root,w,info,now,accounts,privateId){
     const target=Math.max(w.tick,Math.floor((now-w.start)/10000));
-    const id=info?.id??'Eville';
+    const id=privateId??info?.id??'Eville';
     if(!presence.has(id))presence.set(id,new Map());
     const online=presence.get(id);
     const changed = w.tick !== target || !w.fund || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
     const day=Math.floor(target/48);
     for(const player of w.players){
+      if(player.inactive)continue;
       if(info)bindSouls(root,player,accounts.get(player.auth),info,day);
       advanceHome(household(player,day),day);
       if(!player.account || player.account.acknowledged)advancePhone(player.household,target);
@@ -695,10 +700,26 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     if(changed||a.op)save.run(JSON.stringify(root));
     return result;
   }
-  return { act, admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load), close: () => db.close() };
+  const schools=privateSchools(db,{
+    check,checkName,
+    fresh:()=>({...society(),start:Date.now(),tick:0,players:[]}),
+    tick:s=>sync(s.world,s.world,null,Date.now(),null,s.id),
+    play(s,key,a,member){
+      const w=s.world, now=Date.now();
+      const changed=sync(w,w,null,now,null,s.id);
+      const first=!member.playerId;
+      if(first)check(!a.op);
+      const action=first?{op:'enroll',name:member.name,look:member.look}:a;
+      const {state}=command(w,key,action,now,w,null,null,null,member);
+      member.playerId=state.me.id;
+      return {state:{...state,privateSchool:s.name,guardian:member.kind==='guardian',first},changed:changed||first||!!a.op};
+    },
+  });
+  return { act, schools, admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin), close: () => db.close() };
 }
 const files = {
   "/admin": "admin.html",
+  "/private.js": "private.js",
   "/admin.js": "admin.js",
   "/admin.css": "admin.css",
   "/": "index.html",
@@ -767,6 +788,7 @@ if (import.meta.main) {
   setInterval(() => {
     try {
       g.act("", null);
+      g.schools.advance();
     } catch {
       console.error("Clock save failed; will retry");
     }
@@ -782,24 +804,30 @@ if (import.meta.main) {
         (publicHost && req.headers.host === publicHost) ||
         (req.socket.remoteAddress === "127.0.0.1" && ["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host)),
       );
+      const route=/^\/p\/([a-f0-9]{48})\/(access|play|game)?$/.exec(req.url);
+      if(route)res.setHeader('Referrer-Policy','no-referrer');
       if (req.url.startsWith('/admin/')) return await g.admin(req, res);
       if (req.method === "GET" && req.url === "/intro.json") {
         const shots = readIntro();
         res.setHeader("Content-Type", "application/json");
         return res.end(JSON.stringify(shots));
       }
-      if (req.method === "GET" && Object.hasOwn(files, req.url)) {
-        const file = files[req.url];
+      const landing=route && !route[2],game=route?.[2]==='game';
+      if (req.method === "GET" && (landing||game||Object.hasOwn(files, req.url))) {
+        const file = landing?'private.html':game?'index.html':files[req.url];
         res.setHeader("Content-Type", mime[file.split(".").pop()]);
         const asset = readFileSync(new URL("public/" + file, import.meta.url));
         if (file !== "index.html") return res.end(asset);
-        return res.end(asset.toString()
+        const html=game?asset.toString().replace('Adult playtest ·','Private school ·')
+          .replace('Mega School • Eville Middle','Mega School • Private')
+          .replace('★ EVILLE MIDDLE','★ PRIVATE').replace('<link rel="manifest" href="/app.webmanifest" />',''):asset.toString();
+        return res.end(html
           .replace("{{revision}}", revision ? `/tree/${revision}` : "")
           .replace("{{version}}", revision.slice(0, 7) || "local"));
       }
       check(
         req.method === "POST" &&
-          req.url === "/play" &&
+          (req.url === "/play" || (route && ["access","play"].includes(route[2]))) &&
           req.headers.origin === (publicHost === req.headers.host ? "https://" : "http://") + req.headers.host &&
           req.headers["content-type"] === "application/json",
       );
@@ -814,6 +842,13 @@ if (import.meta.main) {
         "";
       const a = JSON.parse(body);
       check(a && typeof a === "object" && !Array.isArray(a));
+      if(route){
+        const token=req.headers.cookie?.match(/(?:^|; *)private_student=([a-f0-9]{48})(?:;|$)/)?.[1];
+        const {session,...data}=g.schools.handle(route[1],route[2],token,a);
+        if(session)res.setHeader('Set-Cookie',`private_student=${session}; HttpOnly; SameSite=Strict; Path=/p/${route[1]}/; Max-Age=2592000${publicHost?'; Secure':''}`);
+        res.setHeader('Content-Type','application/json');
+        return res.end(JSON.stringify(route[2]==='play'?data.state:data));
+      }
       if (publicHost && a.op === "enroll") {
         if (Date.now() >= windowEnd) { windowEnd = Date.now() + 60000; attempts = accepted = 0; }
         if (attempts >= 10 || accepted >= 20) {

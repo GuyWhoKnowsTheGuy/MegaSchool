@@ -84,7 +84,9 @@ function error(msg) {
   if (dialog.open) el("p", msg);
   else $("error").textContent = msg;
 }
-let realm=sessionStorage.getItem('school-universe')||'Eville';
+const privateGame=location.pathname.startsWith('/p/');
+if(privateGame)$('share-game').hidden=true;
+let realm=privateGame?'Eville':sessionStorage.getItem('school-universe')||'Eville';
 const campus=campusUI({state:()=>s,send,handset,btn,el,dialog,changeWorld,money:n=>dollars.format(n/100)});
 function changeWorld(destination){
   if(destination==='Eville'){
@@ -100,13 +102,14 @@ function send(op, args = {}, done) {
   busy++;
   queue = queue
     .then(async () => {
-      const res = await fetch("/play", {
+      const res = await fetch(privateGame?"play":"/play", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ op, ...args, realm }),
       });
       if (!res.ok) {
         const message = await res.text();
+        if(privateGame && res.status===403 && (!op || message==='Not permitted')){location.replace('./');return}
         if (!s && realm!=='Eville') {
           sessionStorage.removeItem('school-universe');location.reload();return;
         }
@@ -132,7 +135,7 @@ function send(op, args = {}, done) {
       $("start").hidden = true;
       $("play").hidden = false;
       $("error").textContent = "";
-      if (op === "enroll" && s.me.account && !s.me.account.acknowledged && !stopPilot) {
+      if ((op === "enroll" || s.first) && s.me.account && !s.me.account.acknowledged && !stopPilot) {
         $("close").hidden = true;
         show("Commonwealth");
         stopPilot = pilot(dialog, content, () => {
@@ -185,7 +188,7 @@ function accountView(account) {
     dialog.classList.add("receipt");
     $("close").hidden = true;
     dialog.oncancel = (event) => event.preventDefault();
-    show("★ Eville Middle School");
+    show("★ "+(s.privateSchool||"Eville Middle School"));
     el("h3", "Welcome to sixth grade!");
     el("p", "Your registration is complete.");
     const bill = el("div", "");
@@ -221,6 +224,7 @@ function activityText(entry) {
 $("username").onclick = () => {
   show("Username");
   el("p", `${s.me.name} is the name other students see.`);
+  if(privateGame)return;
   btn("Change Username", () => {
     show("Change Username");
     const input = el("input", "", el("label", "New username"));
@@ -311,7 +315,7 @@ function profile() {
   btn("Save & start Auto", () => save(true)).className = "gold";
 }
 // Invitation fragments never enter HTTP request paths or referrers.
-const invitationMatch=/^#invite=([a-f0-9]{48})(?:&school=([1-9][0-9]{0,8}))?$/.exec(location.hash);
+const invitationMatch=privateGame?null:/^#invite=([a-f0-9]{48})(?:&school=([1-9][0-9]{0,8}))?$/.exec(location.hash);
 let referral=invitationMatch?.[1], nominated=Number(invitationMatch?.[2])||null;
 function openNomination(){
   if(!nominated)return;
@@ -445,7 +449,11 @@ function render() {
   const p = s.me;
   accountView(p.account);
   const label=$('campus-label');
-  label.hidden=!s.campus;
+  label.hidden=!s.campus&&!privateGame;
+  if(privateGame){
+    document.title=label.textContent=s.privateSchool;
+    label.onclick=()=>location.assign('./');
+  }
   if(s.campus){
     label.textContent=`${s.campus.id} · ${s.campus.year} · Unofficial`;
     label.onclick=campus.yearbook;
@@ -824,7 +832,7 @@ send();
 setInterval(() => {
   if (s && !busy && !held && !target) send();
 }, 1500);
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+if (!privateGame && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 const money = (cents) => dollars.format(cents / 100);
 // Touch retains native momentum. Capture a mouse only after a deliberate
 // drag so short clicks still activate the original button, not its parent.
@@ -866,7 +874,7 @@ function handset(title,screen){
   show(title);
   dialog.dataset.handset=screen;
   const top=document.createElement('div');top.className='phoneTop';
-  if(screen==='launcher') el('span',s.campus?.school||'EVILLE',top);
+  if(screen==='launcher') el('span',privateGame?'PRIVATE':s.campus?.school||'EVILLE',top);
   else btn('All apps',phone,top);
   el('span','',top).className='speaker';
   dialog.prepend(top);
@@ -1022,8 +1030,8 @@ function openLocker(){
       for(const look of [2,s.me.look,1]){
         const face=el('canvas','',photo);face.width=face.height=128;portrait(face,look);
       }
-      el('div',s.campus?`${s.campus.school} · Grade ${s.me.grade}`:'Eville · Grade 6',photo);
-    }else el('span',item==='Star sticker'?'★':'◀ '+(s.campus?.school||'EVILLE'),inside);
+      el('div',s.campus?`${s.campus.school} · Grade ${s.me.grade}`:`${s.privateSchool||'Eville'} · Grade 6`,photo);
+    }else el('span',item==='Star sticker'?'★':'◀ '+(s.privateSchool||s.campus?.school||'EVILLE'),inside);
   }
   for(const theme of ['Blue','Mint','Coral','Plum']){
     const choice=btn(theme,()=>change({theme}));choice.disabled=theme===box.theme;
@@ -1228,8 +1236,9 @@ function phone(){
   app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
   app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
   grid.lastElementChild.firstElementChild.id='family-app';
-  app('Schoolverse','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
-  app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
+  if(s.guardian)app('My Children','#b9f9e5','M16 27L5 16C-3 5 12 0 16 10C20 0 35 5 27 16ZM12 16H20',()=>location.assign('./#children'));
+  if(!privateGame)app('Schoolverse','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
+  if(!privateGame)app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
   el('div',b?.sales&&!b.buyer?'Review equity offer  →':dollars.format(s.me.account?.balance??0)+'  →',card);

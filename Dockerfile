@@ -1,6 +1,6 @@
 FROM node:26-alpine
 WORKDIR /app
-COPY server.mjs admin.mjs admin.test.mjs campus.mjs campus.test.mjs family.mjs family.test.mjs intro.mjs intro.test.mjs reflections.mjs reflections.test.mjs planner.mjs society.mjs coop.mjs check.mjs game.test.mjs public-host.test.mjs ./
+COPY server.mjs private.mjs private.test.mjs admin.mjs admin.test.mjs campus.mjs campus.test.mjs family.mjs family.test.mjs intro.mjs intro.test.mjs reflections.mjs reflections.test.mjs planner.mjs society.mjs coop.mjs check.mjs game.test.mjs public-host.test.mjs ./
 COPY public ./public
 RUN node --test
 ENV PORT=8080 SCHOOL_PUBLIC_HOST=megaschool-development.up.railway.app

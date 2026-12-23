@@ -2,6 +2,16 @@
 
 A non-canonical school RPG for invited adult developers. Invent a sixth grader, meet classmates and see what your representative makes of the instructions you give it. No payment, hosted service, API key, build step or runtime package installation.
 
+## Administrator-controlled private playtests
+
+The normal `/` game is unchanged and still adult-only. In `/admin`, select a private school. The two preconfigured schools have separate sessions, rosters, invitations, simulated economies and progress in `private_schools` on the existing SQLite volume (single server process). They are not Schoolverse entries. Names are not secrets. Billing and player-issued public invites are unavailable inside them. The registration balance uses fictional school dollars.
+
+- Choose **Invite 13+** for independent play or **Invite guardian** for an adult parent. Show the QR, share or copy the same one-use link immediately. It expires after 24 hours, and is consumed by the admission request, not by a scan. Treat an unredeemed link as sensitive. A forwarded link can be claimed by someone else: check the intended person and the device in front of you before approving. Revoke incorrect requests. Refresh the dashboard and reselect the school to see changes.
+- To join as the operator, redeem a 13+ link in another tab and approve the request. Bookmark the private landing page after requesting admission. Use **Check admission → Enter school**. The browser cookie lasts 30 days; there is no recovery or device transfer. Use different browser profiles for different people. Never give a child a browser with adult, guardian or admin sessions. A separate public account is not a private-school credential.
+- For the under-13 workflow, use synthetic accounts until applicable notice, verification, retention and deletion obligations have been reviewed. **Phone → My Children** is for approved guardians. They sign the versioned disclosure in person, then the administrator reviews and attests to witnessing consent before the guardian can generate a child link. A second decision admits the child. This records a human check, not automatic proof of age, identity, parentage or legal compliance. The administrator role uses a single password and does not distinguish multiple operators.
+- Guardians can suspend, resume or permanently withdraw access. Review and deletion requests appear in the dashboard for manual handling; a deletion request also stops access, not automatic erasure. Stored records, shared historical events and backups require separate handling. Resetting a school by typing its exact name replaces its active records and invalidates all its links and sessions; it does not erase external backups.
+- `node --test private.test.mjs` covers isolated server behavior and restart. `node private-browser.mjs` uses Playwright, Chrome and disposable local identities for the two-stage guardian journey. Do not use real child information for tests.
+
 ## Play locally
 
 Install Node.js 26 (tested with 26.13.1), then:
