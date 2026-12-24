@@ -475,9 +475,13 @@ dialog[data-handset=finance]{background:#f8f5e9;color:#1c353a;font:500 15px/1.45
 .cashCard{border-radius:20px;color:white;background:radial-gradient(circle at 100% 10%,#287365 0 22%,transparent 22.5%),#184d49;padding:18px;font-size:13px}
 .cashCard div{font-size:32px;font-weight:750;letter-spacing:-1px}
 .cashCard progress{width:100%;height:10px;display:block;accent-color:#ffcf6b;margin:10px 0}
-#tools {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
-#tools #bag {grid-column:2;grid-row:1}
-#tools #talk {grid-column:1;grid-row:1;overflow:hidden;text-overflow:ellipsis}
+#tools {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+#tools #mapShortcut{grid-column:1;grid-row:1;background:#99e7dc;color:#211d3c}
+#recenter{position:absolute;bottom:6px;right:6px;background:#251e3beb;color:#fff4cf;padding:7px 10px;font-size:13px;touch-action:manipulation}
+#tools button{padding-inline:10px}
+#mapShortcut::before{content:'◇ ';color:#34334c}
+#tools #bag {grid-column:3;grid-row:1}
+#tools #talk {grid-column:2;grid-row:1;overflow:hidden;text-overflow:ellipsis}
 #map {user-select:none;-webkit-touch-callout:none}
 .campus {display:flex;gap:2px;margin:12px 0}
 .campus span {flex:1;background:#504a78;text-align:center;font:600 11px system-ui;overflow-wrap:anywhere;padding:12px 1px;border-radius:4px}
@@ -571,3 +575,13 @@ dialog:has(.era-card) button,dialog:has(.postcard) button,dialog:has(#peer-qr) b
 [data-handset=finance] #content .silver button.oz{display:inline;width:auto;color:inherit;background:none;padding:4px;text-decoration:underline dotted;font-size:18px}
 .silver #oz-tip{font-size:14px;line-height:1.45;letter-spacing:normal}
 .silver .bankRow b{text-align:right}
+dialog[data-handset=fullMap]{width:100vw;height:100dvh;max-height:100dvh;max-width:100vw;margin:0;border:0;border-radius:0;background:#101124;color:#fff4cf}
+[data-handset=fullMap] #content{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto minmax(120px,1fr) auto auto auto auto;gap:6px;padding:max(10px,env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom))}
+[data-handset=fullMap] #content>*{grid-column:1/-1;margin:0}
+[data-handset=fullMap] #content #dialogTitle{grid-column:1;color:#ffcf61;text-align:left}
+[data-handset=fullMap] #content .mapReturn{grid-column:2;padding:8px 14px;font-size:14px}
+[data-handset=fullMap] #close{display:none}
+[data-handset=fullMap] #atlas{height:100%;min-height:0}
+[data-handset=fullMap] .directory{max-height:15dvh;overflow-y:auto;scrollbar-width:none}
+[data-handset=fullMap] #content small{color:#c9c2e5}
+@media(max-height:540px){[data-handset=fullMap] #content small,[data-handset=fullMap] .directory{display:none}[data-handset=fullMap] #content{grid-template-rows:auto minmax(120px,1fr) auto auto}}

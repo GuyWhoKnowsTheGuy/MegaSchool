@@ -309,18 +309,23 @@ const { chromium } = require("playwright"),
       await page.keyboard.press('ArrowUp');await page.waitForTimeout(170);
     }
     await arrive(0,9,6);
-    // Stay inside the central camera zone so Kit is visible before tapping.
+    // Stay close enough to recognize Kit and use centered coordinates.
     await page.waitForTimeout(300);
-    await tap(60, 156);
-    await arrive(0,2,6);
+    await tap(252, 156);
+    await arrive(0,11,6);await page.waitForTimeout(400);
     assert.equal(await page.locator("#pad").count(), 0);
     const kit = (await state()).students.find(q => q.name === "Kit");
-    await tap(kit.x * 24 + 12, kit.y * 24 + 10);
+    await tap(204+(kit.x-11)*24,156+(kit.y-6)*24);
     await page.getByRole("heading", {name:"Kit • NPC"}).waitFor({timeout:5000});
     await page.locator("#play .speech").tap();
     await shot("kit-dialogue");
     await page.keyboard.press("Escape");
-    await tap(60, 42);
+    const hallTap=async(x,y)=>{
+      await page.waitForTimeout(500);
+      const {me}=await state();await tap(204+(x-me.x)*24,156+(y-me.y)*24);
+    };
+    await hallTap(7,6);await arrive(0,7,6);
+    await hallTap(2,1);
     await arrive(1,8,8);
     await tap(204, 35);
     await page.getByText("Bell schedule", {exact:true}).waitFor();
@@ -335,7 +340,7 @@ const { chromium } = require("playwright"),
     await tap(204, 232);
     await arrive(0,2,3);
     await tap(396, 228);
-    await tap(204, 156);
+    await hallTap(8,6);
     await arrive(0,8,6);
     await tap(396, 228);
     await page.waitForTimeout(300);
@@ -345,7 +350,7 @@ const { chromium } = require("playwright"),
     await page.waitForTimeout(400);
     await arrive(0,stopped.x,stopped.y);
     assert.ok(stopped.x < 16);
-    await tap(204,156-Math.max(0,stopped.y-6)*24);
+    await hallTap(8,6);
     await arrive(0,8,6);
     console.log("Touch routes, classmate, board, exits, retarget and keyboard cancel passed");
     await click("Phone"); await click("Clubs");

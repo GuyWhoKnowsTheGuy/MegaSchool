@@ -1,5 +1,5 @@
 // AGPL-3.0-only • Mega School contributors
-import {floor,spines,south} from './halls.js';
+import {canSee,floor,spines,south} from './halls.js';
 const ink = "#302547",
   paper = "#fff4cf",
   gold = "#ffca52",
@@ -198,9 +198,9 @@ const pos = new Map();
 export const modeLabel = (mode) => mode === "AI" ? "Auto" : mode;
 
 // One set of walls for every wing. Only draw along exposed floor edges.
-function hallway(s,offset,top){
+function hallway(s,offset,top,width,height,open){
   const start=Math.floor(offset/24);
-  const fits=(x,y,w,h)=>x>=offset&&x+w<=offset+408&&y>=top&&y+h<=top+312;
+  const fits=(x,y,w,h)=>x>=offset&&x+w<=offset+width&&y>=top&&y+h<=top+height;
   const era=s.hall.era;
   const color={paper:'#945b3b',flip:'#28674e',modern:'#30588e'}[era]||teal;
   function bank(x,y,number){
@@ -217,33 +217,33 @@ function hallway(s,offset,top){
     box(x-15,y-68,54,14,gold);label(s.hall.signs[index],x+12,y-58);
     r(x-6,y,36,6,'#c47754');label('▲',x+12,y+6,paper);
   }
-  for(let i=Math.max(s.hall.min,start-2);i<=Math.min(s.hall.max,start+19);i++){
+  for(let i=Math.max(s.hall.min,start-2);i<=Math.min(s.hall.max,start+Math.ceil(width/24)+2);i++){
     const x=i*24,n=i-s.hall.min;
     // A door frame takes the neighboring half-tile on each side. Leave
     // those margins clear rather than compressing another locker into them.
     const beside=(doors)=>doors.some(col=>Math.abs(col-i)<=1);
     const index=s.doors.indexOf(i);
-    if(index>=0)doorway(x,72,index);
-    else if(!beside(s.doors)&&i!==s.me.locker.x)bank(x,18,130+n);
-    if(south.includes(i))doorway(x,528,index);
-    bank(x,648,720+n);
+    if(index>=0&&open(i,3,true))doorway(x,72,index);
+    else if(open(i,3)&&!beside(s.doors)&&i!==s.me.locker.x)bank(x,18,130+n);
+    if(open(i,22,true)&&south.includes(i))doorway(x,528,index);
+    if(open(i,26))bank(x,648,720+n);
 
     // Each partition is one full-size bank visible from either corridor.
     // Reserve the ends for the side-facing lockers at each intersection.
     if(spines.some(col=>Math.abs(col-i)<=4))continue;
-    bank(x,249,530+n);
-    if(!beside(south))bank(x,453,630+n);
+    if(open(i,9)||open(i,13))bank(x,249,530+n);
+    if((open(i,17)||open(i,22))&&!beside(south))bank(x,453,630+n);
   }
   for(const [index,col] of spines.entries()){
     const mid=col*24+12;
     for(const [row,name] of [[6,s.hall.wings[index]],[15,'Cross Hall'],[24,'South Hall']]){
-      if(row===15&&!floor(col+3,row))continue;
+      if(!open(col,row)||(row===15&&!floor(col+3,row)))continue;
       const y=row*24-40;
       box(mid-52,y,104,16,color);label(name.toUpperCase(),mid,y+12,paper,10);
       r(mid-48,y+3,3,10,gold);r(mid+45,y+3,3,10,gold);
     }
     for(let j=10;j<=21;j++)for(const side of [-1,1]){
-      if(floor(col+side*3,j))continue;
+      if(!open(col+side*2,j)||floor(col+side*3,j))continue;
       const x=mid+(side<0?-96:60),y=j*24;
       if(!fits(x,y,36,24))continue;
       box(x,y,36,24,era?color:j%2?'#5fbab0':'#43a29e');
@@ -254,17 +254,11 @@ function hallway(s,offset,top){
     }
   }
 }
-export function paint(canvas, s, now, target, partner, offset=0, top=0) {
-  c = canvas.getContext("2d");
-  const p = s.me;
-  const height=p.room?240:312;
-  if(canvas.height!==height)canvas.height=height;
-  c.save();c.translate(-offset,-top);
-  if(!p.room)r(offset,top,408,height,"#403454");
+function renderFloor(s,p,offset,top,width,height,open,memory){
   const start=Math.floor(offset/24);
-  for (let i = start; i <= start+17; i++)
-    for (let j = Math.max(3,Math.floor(top/24)); j <= Math.floor(top/24)+height/24; j++) {
-      if(!p.room&&!floor(i,j))continue;
+  for (let i = start; i <= start+Math.ceil(width/24); i++)
+    for (let j = Math.max(3,Math.floor(top/24)); j <= Math.floor((top+height)/24); j++) {
+      if(p.room ? i>16||j>9 : !open(i,j))continue;
       let x = i * 24,
         y = j * 24;
       const floors={paper:['#dfc184','#e4ce9e'],flip:['#afcec3','#e4e8cd'],modern:['#b8cbe1','#ece0c9']};
@@ -274,17 +268,68 @@ export function paint(canvas, s, now, target, partner, offset=0, top=0) {
       r(x + 3, y + 3, 6, 1, paper);
     }
   if(p.room)hall(p.room,s.rooms,s.hall,s.doors);
-  else hallway(s,offset,top);
-  if(!p.room && p.locker && top<=5 && p.locker.x*24>=offset && p.locker.x*24+24<=offset+408){
-    const x=p.locker.x*24+12;
+  else hallway(s,offset,top,width,height,open);
+  if(p.room || !p.locker || !(memory?open(p.locker.x,3):canSee(p,p.locker.x,3)))return [];
+  const x=p.locker.x*24+12, right=offset+width, bottom=top+height;
+  const full=top<=5 && bottom>=72 && x-12>=offset && x+12<=right;
+  if(!full && (memory || x+10<=offset || x-10>=right || top>=66 || bottom<=5))return [];
+  // Return the actual drawn rectangles for canvas taps, including the inset tag.
+  const hits=[];
+  if(full){
     box(x-10,17,20,49,{Blue:'#4c9cde',Mint:'#71d4ba',Coral:'#ff8675',Plum:'#b795eb'}[p.locker.theme]);
+    hits.push([x-10,17,20,49]);
     for(let j=0;j<3;j++) r(x-6,22+j*3,12,1,ink);
-    const tag=Math.min(offset+393,Math.max(offset+15,x));
-    box(tag-15,5,30,13,gold);label('#'+p.locker.number,tag,15);
     r(x+4,42,4,7,ink);
-    if(!p.locker.read){box(x-9,33,18,11,paper);label('✉',x,42,ink,12)}
+    if(!memory && !p.locker.read){box(x-9,33,18,11,paper);label('✉',x,42,ink,12)}
   }
-  if (target && target.room === p.room) {
+  const tag=Math.min(Math.floor(right)-16,Math.max(Math.ceil(offset)+16,x));
+  const y=full?5:Math.min(Math.floor(bottom)-14,Math.max(Math.ceil(top)+1,5));
+  box(tag-15,y,30,13,gold);label('#'+p.locker.number,tag,y+10);
+  hits.push([tag-15,y,30,13]);
+  return hits;
+}
+
+// Render at the original pixel density. Magnification happens after perception.
+function layer(size){
+  const image=document.createElement('canvas');image.width=image.height=size;
+  return image.getContext('2d');
+}
+let scene,mid,far,low,softMask,farMask,edge;
+function fade(ctx,from,to,color){
+  const gradient=ctx.createRadialGradient(336,336,from,336,336,to);
+  gradient.addColorStop(0,'transparent');gradient.addColorStop(1,color);
+  return gradient;
+}
+function perception(){
+  if(!mid){
+    mid=layer(672);far=layer(672);low=layer(168);
+    softMask=fade(mid,75,144,'black');farMask=fade(far,135,224,'black');
+    edge=fade(scene,94,303,'#211e35');edge.addColorStop(.64,'#29214057');
+  }
+  low.drawImage(scene.canvas,0,0,168,168);
+  for(const g of [mid,far]){
+    g.save();g.clearRect(0,0,672,672);
+    g.imageSmoothingEnabled=!('filter' in g);
+    g.filter=g===mid?'blur(1.45px)':'blur(2.7px)';
+    g.drawImage(g===mid&&'filter' in g?scene.canvas:low.canvas,0,0,672,672);
+    g.filter='none';g.globalCompositeOperation='destination-in';
+    g.fillStyle=g===mid?softMask:farMask;g.fillRect(0,0,672,672);g.restore();
+  }
+  scene.drawImage(mid.canvas,0,0);scene.drawImage(far.canvas,0,0);
+  scene.fillStyle=edge;scene.fillRect(0,0,672,672);
+}
+export function paint(canvas,s,now,target,partner,view){
+  const p=s.me, height=p.room?240:312;
+  if(canvas.height!==height)canvas.height=height;
+  const {left:offset,top,zoom,eyeX,eyeY}=view;
+  const width=408/zoom,depth=height/zoom;
+  scene??=layer(672);c=scene;
+  r(0,0,672,672,'#211e35');
+  c.save();c.translate(336-eyeX,336-eyeY);
+  const visible=(x,y)=>canSee(p,x,y,13);
+  const lockerHits=p.room?renderFloor(s,p,0,0,408,240,visible,false)
+    :renderFloor(s,p,offset,top,width,depth,visible,false);
+  if (target && target.room === p.room && canSee(p,target.x,target.y)) {
     const x = target.x * 24 + 12, y = target.y * 24 + 12;
     for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
       r(x + dx * 8 - 2, y + dy * 8 - 2, 5, 5, ink);
@@ -294,13 +339,15 @@ export function paint(canvas, s, now, target, partner, offset=0, top=0) {
   for (const q of [...s.students, ...s.people, p].filter(
     (q) => q.room === p.room,
   )) {
+    if(q!==p&&!canSee(p,q.x,q.y)){pos.delete(q.id);continue}
     let x = q.x * 24 + 12,
       y = q.y * 24 + 13,
       prev = pos.get(q.id) || { x, y };
-    if (prev.room === p.room) {
+    if (prev.room === p.room && Math.hypot(x-prev.x,y-prev.y)<49) {
       x = prev.x + (x - prev.x) * 0.24;
       y = prev.y + (y - prev.y) * 0.24;
     }
+    if(q===p&&!p.room){x=eyeX;y=eyeY}
     pos.set(q.id, { room: p.room, x, y });
     const other = partner && (q === p ? partner : q.id === partner.id ? p : null);
     if (other && other.x === q.x && other.y === q.y) x += q === p ? 10 : -10;
@@ -312,20 +359,25 @@ export function paint(canvas, s, now, target, partner, offset=0, top=0) {
       walking ? Math.round(Math.sin(now / 48)) : 0,
       other && {x: other.x - q.x || (other.y === q.y ? (q === p ? -1 : 1) : 0), y: other.y - q.y},
     );
-    if (other || x < offset || x >= offset+408) continue;
+    if (other || (q!==p&&Math.hypot(q.x-p.x,q.y-p.y)>=3.9) || x < offset || x >= offset+408/zoom) continue;
     let text =
         q === p
           ? "YOU · " + modeLabel(q.mode).toUpperCase()
           : q.name + (q.mode === "NPC" ? "" : ` · ${modeLabel(q.mode)}`),
       width = text.length * 5 + 6,
-      ax = Math.min(offset+406 - width / 2, Math.max(offset+width / 2 + 2, x));
-    if (q === p && y-top < height-20) y += 40;
+      ax = Math.min(offset+408/zoom-2 - width / 2, Math.max(offset+width / 2 + 2, x));
+    if (q === p && y-top < depth-20) y += 40;
     box(ax - width / 2, y - 31, width, 12, q === p ? gold : ink);
     label(text, ax, y - 22, q === p ? ink : paper, 8);
     if (q.mode === "NPC" && p.helped[q.id] === s.day)
       label("♥", x + 10, y - 9, pink, 12);
   }
   c.restore();
+  if(!p.room)perception();
+  c=canvas.getContext('2d');c.imageSmoothingEnabled=zoom<1;
+  r(0,0,408,height,'#211e35');
+  c.drawImage(scene.canvas,(eyeX-336-offset)*zoom,(eyeY-336-top)*zoom,672*zoom,672*zoom);
+  return lockerHits;
 }
 // Prologue: use the same palette and actors as the playable hall.
 export function stage(canvas, scene, speaker, t) {
@@ -414,15 +466,22 @@ export function stage(canvas, scene, speaker, t) {
     if(scene === "phones" && t>i*.21){box(x+9,108,12,20,ink);r(x+11,110,8,14,sky);}
   });
 }
-// Phone-only map. Return hit rectangles in CSS pixels, not device pixels.
-export function drawAtlas(canvas,data,center,here,zoom,t,selected,look){
+// Both map entry points share the same explored-only view. Return hit rectangles in CSS pixels, not device pixels.
+export function drawAtlas(canvas,data,center,here,zoom,t,selected,look,s){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   c=canvas.getContext('2d');
   const X=x=>Math.round(w/2+(x-center.x)*zoom),Y=y=>Math.round(h/2+(y-center.y)*zoom);
   r(0,0,w,h,'#101124');
   for(let a=-34;a<=50;a+=3)for(let b=0;b<=30;b+=3)r(X(a),Y(b),2,2,'#232840');
-  for(const [a,b] of data.tiles){
+  if(zoom>=22){
+    const scale=zoom/24, left=center.x*24+12-w/(2*scale), top=center.y*24+12-h/(2*scale);
+    const doors=new Set(data.places.filter(p=>p.room!=='locker').map(p=>`${p.x},${p.y}`));
+    c.save();c.scale(scale,scale);c.translate(-left,-top);
+    renderFloor(s,{room:0,locker:s.me.locker},left,top,w/scale,h/scale,
+      (x,y,door=false)=>(door?doors:data.seen).has(`${x},${y}`),true);
+    c.restore();
+  }else for(const [a,b] of data.tiles){
     const x=X(a-.5),y=Y(b-.5),size=Math.ceil(zoom);
     r(x,y,size,size,(a+b)%2?'#ffe0a8':'#facf92');
     if(!floor(a,b-1))r(x,y,size,3,'#529cc0');

@@ -40,3 +40,20 @@ export function discoveries({me,doors,rooms}) {
 export function outside(p,doors) {
   return {x:doors[p.room-1],y:p.entryY===22?22:3};
 }
+// Supercover ray between tile centers. A diagonal cannot see through a corner.
+export function canSee(p,x,y,limit=11.6){
+  if(![x,y,p.x,p.y].every(Number.isInteger))return false;
+  if(p.room)return x>=0&&x<=16&&y>=3&&y<=9;
+  const dx=x-p.x,dy=y-p.y;
+  if(!floor(x,y)||Math.hypot(dx,dy)>=limit)return false;
+  const sx=Math.sign(dx),sy=Math.sign(dy),nx=Math.abs(dx),ny=Math.abs(dy);
+  let i=0,j=0,a=p.x,b=p.y;
+  while(i<nx||j<ny){
+    const delta=(1+2*i)*ny-(1+2*j)*nx;
+    if(!delta&&(!floor(a+sx,b)||!floor(a,b+sy)))return false;
+    if(delta<=0){a+=sx;i++}
+    if(delta>=0){b+=sy;j++}
+    if(!floor(a,b))return false;
+  }
+  return true;
+}

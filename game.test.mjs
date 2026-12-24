@@ -684,3 +684,13 @@ test('New students arrive at the four-way crossing beside Pico and can walk each
     g.close();
   }
 });
+test('Sight follows the avatar, not a panned or magnified camera',async()=>{
+  const {canSee}=await import('./public/halls.js');
+  const here={room:0,x:8,y:15};
+  assert.ok(canSee(here,18,15));
+  assert.ok(!canSee(here,20,15));
+  assert.ok(!canSee(here,13,10));
+  assert.ok(!canSee(here,15,6));
+  assert.ok(canSee({...here,y:6},15,6));
+  assert.ok(!canSee({room:0,x:10,y:13},11,12));
+});

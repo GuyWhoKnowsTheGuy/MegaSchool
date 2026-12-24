@@ -1,7 +1,7 @@
 import {fed,oldMoney} from './fed.js';
 import {showSilver} from './silver.js';
 // AGPL-3.0-only
-import {floor,entrance,spines,south,outside,discoveries} from './halls.js';
+import {canSee,floor,entrance,spines,south,outside,discoveries} from './halls.js';
 import { campusUI } from './campus.js';
 import { eligibility, eligibilityWarning } from "./eligibility.js";
 import { drawAtlas, paint, portrait, modeLabel } from "./art.js";
@@ -408,7 +408,7 @@ $("start").onsubmit = (e) => {
 function nearby() {
   let p = s.me;
   return [...s.students, ...s.people].filter(
-    (q) => q.room === p.room && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) <= 2,
+    (q) => q.room === p.room && canSee(p,q.x,q.y) && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) <= 2,
   );
 }
 function greeting(q) {
@@ -465,7 +465,7 @@ function render() {
     $('schoolTime').textContent=s.time;
     $('schoolPeriod').textContent=`Day ${s.day} · ${s.period}`;
   }
-  if (gesture && (p.room!==gesture.room || p.mode!=='Live')) stop();
+  if (gesture && (p.room!==gesture.room || gesture.steer&&p.mode!=='Live')) stop();
   const options=actions();
   $('talk').hidden = !options.length;
   $('talk').textContent = options.length>1 ? `Nearby (${options.length})` : options[0]?.[0] ?? '';
@@ -478,7 +478,7 @@ function render() {
   $("hint").textContent =
     p.mode === "AI"
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
-      : p.room ? 'Tap board · Exit ↓ HALL' : 'Tap to walk · Hold & drag to steer';
+      : p.room ? 'Tap board · Exit ↓ HALL' : 'Drag to look · Tap to walk · Hold your avatar, then drag to steer';
 }
 function endConversation() {
   if (!conversation) return;
@@ -528,15 +528,15 @@ function updatePartner() {
   const q = nearby().find(person => person.id === conversation.id);
   if (!q || s.me.mode !== "Live") return endConversation();
   conversation.partner = q;
-  const map = $("map"), scale = map.clientWidth/map.width;
+  const map = $("map"), scale = map.clientWidth/map.width*view.zoom;
   const overlap = q.x === s.me.x && q.y === s.me.y;
-  const x = q.x*24 - camera + (overlap ? 2 : 12), y = Math.min(q.y,s.me.y)*24 - cameraY - 4;
+  const x = q.x*24 - view.left + (overlap ? 2 : 12), y = Math.min(q.y,s.me.y)*24 - view.top - 4;
   const {box} = conversation.window;
   const top = y*scale - box.offsetHeight - 13;
-  const bottom = (Math.max(q.y,s.me.y)*24+23-cameraY)*scale + 13;
+  const bottom = (Math.max(q.y,s.me.y)*24+23-view.top)*scale + 13;
   const coversFace = s.students.concat(s.people).some(other =>
     other.room === q.room && other.id !== q.id && other.y < Math.min(s.me.y,q.y) &&
-    (other.y*24+12-cameraY)*scale > top && Math.abs(other.x-q.x)*24*scale < box.offsetWidth/2+8*scale);
+    (other.y*24+12-view.top)*scale > top && Math.abs(other.x-q.x)*24*scale < box.offsetWidth/2+8*scale);
   const below = top < 0 || (coversFace && bottom+box.offsetHeight < map.clientHeight);
   box.classList.toggle("below", below);
   conversation.window.place(map.clientLeft+x*scale, map.clientTop+y*scale);
@@ -744,8 +744,10 @@ window.onkeydown = (e) => {
 let routeRow=3, exploredRoute=null;
 let journey = null, gesture = null;
 function stop() {
+  cancelAvatarTap();
   journey = null;
   exploredRoute=null;
+  cancelView();
   clearTimeout(gesture?.timer);
   gesture = null;
   held = "";
@@ -779,7 +781,7 @@ function walk() {
   if (target.room !== p.room) return journey===null ? stop() : nextLeg();
   if (target.person !== undefined) {
     const q = [...s.students, ...s.people].find(q => q.id === target.person);
-    if (!q || q.room !== p.room) return stop();
+    if (!q || q.room !== p.room || !canSee(p,q.x,q.y)) return stop();
     if (Math.abs(q.x-p.x) + Math.abs(q.y-p.y) <= 2) return talk(q);
     target.x = q.x;
     target.y = q.y;
@@ -799,18 +801,26 @@ let explored = 0, lastMapFrame;
 function mapVisible() {
   return s?.me.mode === 'Live' && !document.hidden && !dialog.open && !conversation && !$('play').hidden;
 }
-// The hall scrolls in world pixels. Preserve the original central view around spawn.
-let camera=0, cameraY=0, cameraRoom;
-function follow(p) {
-  const targetX=p.room ? 0 : 24*Math.max(s.hall.min, Math.min(s.hall.max-16,
-    p.x<2 ? Math.max(p.x-8, (p.x-2)*3) : p.x>14 ? Math.min(p.x-8, (p.x-14)*3) : 0));
-  const old=camera, oldY=cameraY;
-  const destY=p.room ? 0 : Math.max(0,Math.min(17,p.y-6))*24;
-  cameraY=cameraRoom!==p.room || Math.abs(destY-cameraY)<3 ? destY : Math.round(cameraY+(destY-cameraY)*0.24);
-  camera = cameraRoom!==p.room || Math.abs(targetX-camera)<3 ? targetX : Math.round(camera+(targetX-camera)*0.24);
-  cameraRoom=p.room;
-  if (old!==camera || oldY!==cameraY) updatePartner();
+// The camera and the student's eyes are independent while looking around.
+const view={zoom:1,tracking:true,left:0,top:0};
+const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+function follow(p){
+  const v=view, changed=v.room!==p.room;
+  if(changed){v.room=p.room;v.tracking=true;v.zoom=1;cancelAvatarTap()}
+  const approach=(old,n)=>changed||Math.abs(n-old)>55||Math.abs(n-old)<.5?n:old+.24*(n-old);
+  v.eyeX=p.room?204:approach(v.eyeX,p.x*24+12);
+  v.eyeY=p.room?120:approach(v.eyeY,p.y*24+12);
+  if(v.tracking){
+    v.x=p.room&&v.zoom>1?p.x*24+12:v.eyeX;
+    v.y=p.room&&v.zoom>1?p.y*24+12:v.eyeY;
+  }
+  v.left=v.x-204/v.zoom;v.top=v.y-(p.room?120:156)/v.zoom;
+  $('recenter').hidden=v.tracking||!!conversation;
+  if(surface.dataset.zoom!==v.zoom.toFixed(2))surface.dataset.zoom=v.zoom.toFixed(2);
+  if(conversation)updatePartner();
 }
+function recenter(){cancelAvatarTap();view.tracking=true;follow(s.me)}
+function magnify(value){cancelAvatarTap();view.zoom=clamp(value,.65,5);follow(s.me)}
 function frame(t) {
   if (s?.me.reflection?.firstPrompt && mapVisible()) {
     if (lastMapFrame !== undefined) explored += Math.min(250, t - lastMapFrame);
@@ -821,7 +831,7 @@ function frame(t) {
     if (target && !busy && t - last > 115) walk();
     revealTurn(t);
     follow(s.me);
-    paint($("map"), s, t, target, conversation?.partner, camera,cameraY);
+    if(!dialog.open&&!$('play').hidden)view.lockerHits=paint($("map"), s, t, target, conversation?.partner, view);
   }
   requestAnimationFrame(frame);
 }
@@ -937,44 +947,38 @@ function lockerRoute() {
   if (atLocker()) btn('Open locker #'+s.me.locker.number,openLocker).className='gold';
   else btn('Walk to my locker',()=>navigateTo('locker')).className='gold';
 }
-function directory(){
-  handset('Maps','app');
+function directory(full=false){
+  if(full===true){
+    show('Map');dialog.dataset.handset='fullMap';
+    btn('Return to game',()=>dialog.close()).className='mapReturn';
+  }else handset('Maps','app');
   const note=el('small',''), canvas=el('canvas','');canvas.id='atlas';
   canvas.setAttribute('aria-label','Explored halls and destinations');
   const tools=el('div','');tools.className='mapTools';
   const go=btn('',()=>depart(selected));go.className='gold';
   const hint=el('small','Drag to explore. Tap a pin to choose where to walk.');
   const list=el('div','');list.className='directory';
-  let zoom=15,center=null,drag=null,pins=[],selected=null,previous='',data,source;
+  let zoom=15,center=null,pins=[],selected=null,previous='',data,source;
   function depart(place){
     if(!place||s.me.mode!=='Live')return;
     if(place.room==='locker'&&atLocker())return openLocker();
     navigateTo(place.room,place.y,data.seen);
   }
   function tool(text,title,fn){btn(text,fn,tools).setAttribute('aria-label',title)}
-  const adjust=f=>zoom=Math.min(32,Math.max(3,zoom*f));
+  const adjust=f=>zoom=clamp(zoom*f,2,108);
   tool('−','Zoom out',()=>adjust(0.75));tool('+','Zoom in',()=>adjust(4/3));
   tool('Find me','Find me',()=>{center=null;zoom=15});
   tool('Overview','Overview',()=>{center={x:8,y:14};zoom=(canvas.clientWidth-18)/81});
   const here=()=>s.me.room?outside(s.me,s.doors):s.me;
-  canvas.onpointerdown=e=>{
-    canvas.setPointerCapture(e.pointerId);
-    const {x,y}=center||here();drag={x,y,u:e.clientX,v:e.clientY};
-  };
-  canvas.onpointermove=e=>{
-    if(!drag)return;
-    const dx=drag.u-e.clientX,dy=drag.v-e.clientY;
-    if(Math.hypot(dx,dy)>5)center={x:Math.max(-32,Math.min(48,drag.x+dx/zoom)),y:Math.max(3,Math.min(26,drag.y+dy/zoom))};
-  };
-  canvas.onpointercancel=()=>drag=null;
-  canvas.onpointerup=e=>{
-    if(drag&&Math.hypot(drag.u-e.clientX,drag.v-e.clientY)<6){
+  gestures(canvas,{
+    ready:()=>dialog.open,zoom:()=>zoom,scale:value=>zoom=clamp(value,2,108),
+    begin(g){const {x,y}=center||here();g.a=x;g.b=y},
+    pan(g,dx,dy){center={x:clamp(g.a-dx/zoom,-32,48),y:clamp(g.b-dy/zoom,0,28)}},
+    tap(e){
       selected=pins.find(p=>Math.abs(e.offsetX-p.u)<=p.width && Math.abs(e.offsetY-p.v)<=15)?.place;
       if(selected){center={x:selected.x,y:selected.y};zoom=Math.max(zoom,15)}
     }
-    drag=null;
-  };
-  canvas.onwheel=e=>{e.preventDefault();adjust(e.deltaY>0?0.8:1.25)};
+  });
   function refresh(t){
     if(!dialog.open||!canvas.isConnected)return;
     const p=s.me;
@@ -998,7 +1002,7 @@ function directory(){
       go.textContent=selected.room==='locker'&&atLocker()?'Open my locker':'Walk here · '+selected.name;
       go.disabled=p.mode!=='Live'||p.room===selected.room;
     }
-    pins=drawAtlas(canvas,data,center||here(),here(),zoom,t,selected,p.look);
+    pins=drawAtlas(canvas,data,center||here(),here(),zoom,t,selected,p.look,s);
     requestAnimationFrame(refresh);
   }
   refresh(performance.now());
@@ -1230,7 +1234,7 @@ function phone(){
     handset('Schedule','app');
     s.periods.forEach((p,i)=>el('article',`${8+i}:00 · ${p}${p===s.period?'  ◀':''}`));
   });
-  app('Maps','#a6ec87','M3 7L12 4L21 7L29 4V25L21 28L12 25L3 28ZM12 4V25M21 7V28',directory);
+  app('Maps','#a6ec87','M3 7L12 4L21 7L29 4V25L21 28L12 25L3 28ZM12 4V25M21 7V28',()=>directory());
   app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
   app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
   grid.lastElementChild.firstElementChild.id='family-app';
@@ -1771,71 +1775,117 @@ function results(b, follow, back) {
   );
 }
 
-// A short press chooses a destination; a held pointer steers until release.
-const surface = $('map');
-surface.oncontextmenu = event => event.preventDefault();
-function steer(g) {
-  const dx=g.x-g.originX, dy=g.y-g.originY;
-  if (Math.hypot(dx,dy)<8) held='';
-  else if (Math.abs(dx)>Math.abs(dy)) held=dx>0?'ArrowRight':'ArrowLeft';
-  else held=dy>0?'ArrowDown':'ArrowUp';
+// Both surfaces use the same tap/pan/pinch arbitration. Losing either finger
+// ends a pinch; the remaining finger must lift before a new tap can begin.
+function gestures(canvas,handlers){
+  const points=new Map();let g;
+  const span=()=>{
+    const [a,b]=points.values();return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));
+  };
+  function cancel(){clearTimeout(g?.timer);g=null;points.clear()}
+  canvas.oncontextmenu=e=>e.preventDefault();
+  canvas.onpointerdown=e=>{
+    if(e.button!==0||!handlers.ready())return;
+    e.preventDefault();canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e);
+    if(points.size===1){
+      g={x:e.clientX,y:e.clientY,zoom:handlers.zoom()};handlers.begin(g,e);
+    }else if(points.size===2&&g){
+      clearTimeout(g.timer);g.pinch=true;g.distance=span();handlers.release?.();
+    }
+  };
+  canvas.onpointermove=e=>{
+    if(!g||!points.has(e.pointerId))return;
+    points.set(e.pointerId,e);
+    if(g.pinch){if(points.size===2)handlers.scale(g.zoom*span()/g.distance);return}
+    const dx=e.clientX-g.x,dy=e.clientY-g.y;
+    if(!g.drag&&Math.hypot(dx,dy)<6)return;
+    clearTimeout(g.timer);g.drag=true;handlers.pan(g,dx,dy);
+  };
+  canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+    if(!points.delete(e.pointerId)||!g)return;
+    if(points.size)return;
+    const tap=e.type==='pointerup'&&!g.drag&&!g.pinch&&!g.steer&&g;
+    cancel();handlers.release?.();if(tap)handlers.tap(e,tap);
+  };
+  canvas.onwheel=e=>{
+    if(!handlers.ready())return;
+    e.preventDefault();handlers.scale(handlers.zoom()*Math.exp(-e.deltaY*.0014));
+  };
+  return cancel;
 }
-surface.onpointerdown = e => {
-  if (!e.isPrimary || e.button!==0 || dialog.open || !s) return;
-  stop();
-  surface.setPointerCapture(e.pointerId);
+const surface=$('map');
+let avatarTap;
+function cancelAvatarTap(){clearTimeout(avatarTap);avatarTap=null}
+function worldPoint(e){
   const rect=surface.getBoundingClientRect();
-  const {x,y,room}=s.me;
-  const g=gesture={id:e.pointerId, room, x:e.clientX, y:e.clientY,
-    originX:rect.left+surface.clientLeft+(x*24+12-camera)*surface.clientWidth/surface.width,
-    originY:rect.top+surface.clientTop+(y*24+12-cameraY)*surface.clientHeight/surface.height};
-  if (mapVisible()) g.timer=setTimeout(()=>{
-    if (gesture!==g || !mapVisible()) return;
-    g.active=true;
-    steer(g);
-  },250);
-};
-surface.onpointermove=e=>{
-  const g=gesture;
-  if(g?.id!==e.pointerId)return;
-  g.x=e.clientX;g.y=e.clientY;
-  if(g.active)steer(g);
-};
-surface.onpointercancel=surface.onlostpointercapture=e=>{
-  if(gesture?.id===e.pointerId)stop();
-};
-surface.onpointerup=e=>{
-  if(gesture?.id!==e.pointerId)return;
-  const tap=!gesture.active;
-  stop();
-  if(tap)tapMap(e);
-};
-function tapMap(e) {
+  return {x:view.left+(e.clientX-rect.left-surface.clientLeft)*408/surface.clientWidth/view.zoom,
+    y:view.top+(e.clientY-rect.top-surface.clientTop)*surface.height/surface.clientHeight/view.zoom};
+}
+function onAvatar(e){
+  const {x,y}=worldPoint(e),p=s.me;
+  const radius=clamp(15*408/surface.clientWidth/view.zoom,11,20);
+  return Math.hypot(x-(p.room?p.x*24+12:view.eyeX),y-(p.room?p.y*24+12:view.eyeY))<=radius;
+}
+$('recenter').onclick=recenter;
+$('mapShortcut').onclick=()=>directory(true);
+const cancelView=gestures(surface,{
+  ready:()=>!!s&&!dialog.open,zoom:()=>view.zoom,scale:magnify,
+  begin(g,e){
+    g.secondTap=!!avatarTap;
+    cancelAvatarTap();
+    if(conversation)return;
+    target=null;held='';journey=null;exploredRoute=null;
+    gesture=g;g.room=s.me.room;g.startX=view.x;g.startY=view.y;
+    if(mapVisible()&&onAvatar(e))g.timer=setTimeout(()=>{
+      if(gesture===g&&mapVisible())g.steer=true;
+    },300);
+  },
+  pan(g,dx,dy){
+    if(conversation)return;
+    if(g.steer){
+      held=Math.hypot(dx,dy)<10?'':Math.abs(dx)>Math.abs(dy)?(dx>0?'ArrowRight':'ArrowLeft'):(dy>0?'ArrowDown':'ArrowUp');
+      return;
+    }
+    view.tracking=false;
+    const factor=408/surface.clientWidth/view.zoom;
+    view.x=clamp(g.startX-dx*factor,view.eyeX-264,view.eyeX+264);
+    view.y=clamp(g.startY-dy*factor,view.eyeY-264,view.eyeY+264);
+  },
+  release(){gesture=null;held=''},
+  tap(e,g){
+    const avatar=!conversation&&onAvatar(e);
+    // Only a detached camera needs time to distinguish recenter from interaction.
+    if(avatar&&!view.tracking){
+      if(g.secondTap)return recenter();
+      avatarTap=setTimeout(()=>tapMap(e,true),380);
+    }else tapMap(e,avatar);
+  }
+});
+function tapMap(e,avatar) {
   stop();
   if (!s || dialog.open) return;
   if (conversation) return revealTurn(Infinity);
-  const map = $("map"), rect = map.getBoundingClientRect();
-  const x = camera + (e.clientX - rect.left - map.clientLeft) * map.width / map.clientWidth,
-    y = cameraY + (e.clientY - rect.top - map.clientTop) * map.height / map.clientHeight;
+  const {x,y}=worldPoint(e);
   const {room, mode} = s.me;
+  if(room&&(x<0||x>=408||y<0||y>=240))return;
   if (room && y < 70 && x >= 130 && x <= 278) {
     return board();
   }
   if (mode !== "Live") return;
-  if (!room && y>=8 && y<70 && Math.abs(x-(s.me.locker.x*24+12))<=16) {
+  if (!room && canSee(s.me,s.me.locker.x,3) && view.lockerHits?.some(([a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h)) {
     if(atLocker())openLocker();else navigateTo('locker');
     return;
   }
   const row=y>=456 ? 22 : 3;
   const door = (row===22?south:s.doors).find(col => Math.abs(x - (col * 24 + 12)) <= 26);
-  const person = [...s.students, ...s.people].find(q => q.room === room &&
+  const person = [...s.students, ...s.people].find(q => q.room === room && canSee(s.me,q.x,q.y) &&
     Math.abs(x - (q.x * 24 + 12)) <= 12 && y >= q.y * 24 - 18 && y < q.y * 24 + 24);
-  if (!room && y >= row*24-72 && y < row*24+7 && door !== undefined)
+  if (!room && y >= row*24-72 && y < row*24+7 && door !== undefined && canSee(s.me,door,row))
     target = { room, x: door, y: row, exit: "ArrowUp" };
   else if (room && y >= 219 && Math.abs(x - 204) <= 36)
     target = { room, x: 8, y: 9, exit: "ArrowDown" };
   else if (person)
     target = { room, x: person.x, y: person.y, person: person.id };
-  else if (y >= 72)
+  else if (!avatar && y >= 72 && canSee(s.me,Math.floor(x/24),Math.floor(y/24)))
     target = { room, x: Math.floor(x / 24), y: Math.floor(y / 24) };
 };

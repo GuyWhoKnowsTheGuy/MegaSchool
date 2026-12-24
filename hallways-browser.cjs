@@ -100,33 +100,30 @@ const { once } = require("node:events");
     }
     await page.getByText('◆ Cross Hall', {exact:true}).waitFor();
     await page.screenshot({path:'data/screens/crossroads.png'});
+    // Inspect the unfiltered source before the distance shader blends the trim.
     const checkLockers=async()=>{
-      const banks=await map.evaluate(canvas=>{
-        const ctx=canvas.getContext('2d');
-        // Both walls, away from the center opening, need locker-blue doors.
-        return [0,canvas.height-72].map(y=>{
-          const pixels=ctx.getImageData(0,y,canvas.width,72).data;
-          let count=0;
-          for(let i=0;i<pixels.length;i+=4)if(pixels[i+2]>pixels[i]+75)count++;
-          return count;
-        });
-      });
-      assert.ok(banks.every(count=>count>500),JSON.stringify(banks));
-      // A complete horizontal locker has a 24-pixel base, 54-pixel body
-      // and two gold trim rows. Check every visible bank, not just its color.
-      const panels=await map.evaluate(canvas=>{
-        const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
-        const bytes=ctx.getImageData(0,0,w,h).data;
-        const gold=(x,y)=>{const i=(y*w+x)*4;return bytes[i]===255&&bytes[i+1]===202&&bytes[i+2]===82};
+      const bases=await page.evaluate(async()=>{
+        const {paint}=await import('/art.js');
+        const state=await (await fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+        const {x,y}=state.me,eyeX=x*24+12,eyeY=y*24+12;
+        const canvas=document.createElement('canvas');canvas.width=408;
+        const draw=CanvasRenderingContext2D.prototype.drawImage;
+        let bytes;
+        CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+          if(image.width===672&&!bytes)bytes=image.getContext('2d').getImageData(132,180,408,312).data;
+          return draw.call(this,image,...args);
+        };
+        try{paint(canvas,state,0,null,null,{left:eyeX-204,top:eyeY-156,zoom:1,eyeX,eyeY})}
+        finally{CanvasRenderingContext2D.prototype.drawImage=draw}
+        const gold=i=>bytes[i]===255&&bytes[i+1]===202&&bytes[i+2]===82;
         const found=[];
-        for(let y=1;y<h;y++)for(let x=0;x<w;x+=24){
-          if(!gold(x,y)||!gold(x,y-1))continue;
-          const i=((y-48)*w+x+4)*4;
-          if(bytes[i]===144&&bytes[i+1]===222&&bytes[i+2]===235&&gold(x+23,y))found.push(y);
+        for(let y=52;y<312;y++)for(let x=0;x<408;x+=24){
+          const i=(y*408+x)*4,j=i-48*408*4+16;
+          if(gold(i)&&gold(i-408*4)&&gold(i+23*4)&&bytes[j]===144&&bytes[j+1]===222&&bytes[j+2]===235)found.push(y);
         }
         return found;
       });
-      assert.ok(panels.some(y=>y<120)&&panels.some(y=>y>200),`Full locker bases: ${panels}`);
+      assert.ok(bases.some(y=>y<150)&&bases.some(y=>y>200),`Full banks ${bases}`);
     };
     await checkLockers();
     await page.keyboard.down('ArrowDown');await until(p=>p.y>=18);await page.keyboard.up('ArrowDown');
@@ -135,27 +132,46 @@ const { once } = require("node:events");
     await page.screenshot({path:'data/screens/center-hall.png'});
     await tap(204,260);await until(p=>p.y>=mid.y+3);await stationary();
     await page.keyboard.down('ArrowDown');await until(p=>p.y>=23);await page.keyboard.up('ArrowDown');
-    await stationary();await page.getByText('◆ South Hall').waitFor();
+    const south=await stationary();await page.getByText('◆ South Hall').waitFor();
     await page.screenshot({path:'data/screens/south-hall.png'});
-    await checkLockers();await tap(348,94);await until(p=>p.room===4);
+    await tap(348,156+(21-south.y)*24);await until(p=>p.room===4);
     const click=label=>page.getByRole('button',{name:label,exact:true}).tap();
     await phone.tap();await click('Maps');
     const atlas=page.locator('#atlas');await atlas.waitFor();
-    assert.equal(await page.getByText('Gymnasium',{exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Walk to Gymnasium',exact:true}).count(),0);
     await click('Overview');await click('Find me');await click('Zoom in');await click('Zoom out');
     await page.waitForTimeout(200);
     await page.screenshot({path:'data/screens/pocket-map.png'});
     const box=await atlas.boundingBox();
     const beforePan=await atlas.evaluate(c=>c.getContext('2d').getImageData(90,80,1,1).data[0]);
     const pan=(type,dx)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:dx==null?[]:[{x:box.x+120+dx,y:box.y+80}]});
-    await pan('touchStart',0);await pan('touchMove',100);await pan('touchEnd');await page.waitForTimeout(150);
+    await pan('touchStart',0);
+    for(let x=20;x<=100;x+=20){await pan('touchMove',x);await page.waitForTimeout(50)}
+    await pan('touchEnd');await page.waitForTimeout(250);
     assert.notEqual(await atlas.evaluate(c=>c.getContext('2d').getImageData(90,80,1,1).data[0]),beforePan);
-    await click('Overview');await page.waitForTimeout(150);
+    await click('Overview');await page.waitForTimeout(250);
     const bounds=await atlas.boundingBox(),unit=(bounds.width-18)/81;
     await page.touchscreen.tap(bounds.x+bounds.width/2-4*unit,bounds.y+bounds.height/2-11*unit-14);
     await click('Walk here · Locker #1');await until(p=>!p.room&&p.y===3&&p.x===p.locker.x);
-    await stationary();await checkLockers();await page.screenshot({path:'data/screens/main-lockers.png'});
-    await page.reload();await map.waitFor();await phone.tap();await click('Maps');
+    await stationary();await page.screenshot({path:'data/screens/main-lockers.png'});
+    const pinch=async(type,d)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:d?[await point(204-d,156),await point(204+d,156)]:[]});
+    await pinch('touchStart',32);await pinch('touchMove',180);await pinch('touchEnd');
+    await page.waitForTimeout(200);
+    assert.equal(await map.getAttribute('data-zoom'),'5.00');
+    const tag=await map.evaluate(m=>{
+      const pixels=m.getContext('2d').getImageData(114,0,180,85).data,rows=[];
+      for(let i=0;i<pixels.length;i+=4)
+        if(pixels[i]===255&&pixels[i+1]===202&&pixels[i+2]===82)rows.push(Math.floor(i/720));
+      return {top:Math.min(...rows),bottom:Math.max(...rows),count:rows.length};
+    });
+    assert.ok(tag.count>1000&&tag.top>5&&tag.bottom<79,`Inset locker tag ${JSON.stringify(tag)}`);
+    await tap(204,3);await page.waitForTimeout(150);
+    assert.equal(await page.locator('dialog[open]').count(),0,'no invisible locker above tag');
+    await tap(204,(tag.top+tag.bottom)/2);await page.locator('.lockerInterior').waitFor();
+    await page.locator('#close').tap();
+    await page.reload();await map.waitFor();await click('Map');
+    await click('Zoom in');await click('Zoom in');await page.waitForTimeout(180);
+    await page.screenshot({path:'data/screens/remembered-hall.png'});
     await click('Walk to Science lab');await until(p=>p.y>10);await page.keyboard.press('ArrowLeft');
     const stopped=await stationary();assert.equal(stopped.room,0);
     await phone.tap();await click('Maps');await click('Walk to Science lab');
