@@ -27,7 +27,7 @@ const rooms = [
   "Cafeteria",
   "Office",
   "Science lab",
-  "Gymnasium", "Locker room", "Field house", "Courtyard",
+  "Gymnasium", "Athletic locker room", "Field house", "Courtyard",
   "Library", "Homeroom", "Math room", "Computer lab",
   "Makerspace", "Music room", "Auditorium", "Newsroom",
   "Student commons", "School store", "Market", "Venture center",
@@ -35,7 +35,7 @@ const rooms = [
 const hall = {
   min: -32, max: 48,
   wings: ["Athletics", "Academic wing", "Sunbeam Hall", "Creative wing", "Student plaza"],
-  signs: ["ART", "LUNCH", "OFFICE", "LAB", "GYM", "LOCKERS", "FIELD", "GARDEN",
+  signs: ["ART", "LUNCH", "OFFICE", "LAB", "GYM", "PE GEAR", "FIELD", "GARDEN",
     "LIBRARY", "CLASS", "MATH", "CODE", "MAKE", "MUSIC", "STAGE", "PRESS",
     "COMMONS", "STORE", "MARKET", "VENTURE"],
 };
@@ -498,7 +498,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   } else if (['schools','nominateSchool','schoolVote'].includes(a.op)) schools=schoolBoard(root,identity,a);
   else if (['familyText','familyCall','familyPick','familyEnd','familySpeak','familyRead'].includes(a.op)) {
     check(p.mode==='Live' && (!p.account || p.account.acknowledged),'Go Live after registration first.');
-    phoneAction(p.household,a,t,check);
+    phoneAction(p.household,a,t,check,info?.era==='paper');
   } else if (a.op === 'share' || a.op === 'replaceInvite') {
     if (!identity.shareCode || a.op === 'replaceInvite') identity.shareCode=random();
     invitation={code:identity.shareCode,count:root.players.filter(q=>q.invitedBy===identity.id).length};

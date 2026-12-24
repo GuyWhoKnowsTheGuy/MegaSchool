@@ -53,6 +53,34 @@ const { once } = require("node:events");
       await post(p, { op: "ackRegistration" });
     };
     await enroll(page, "Moss");
+    // A disposable page keeps the filter-less prototype and cached layers isolated.
+    const fallback = await browser.newPage();
+    try {
+      await fallback.goto(origin + '/art.js');
+      const state = await (await page.request.post(origin + '/play', { headers: { origin }, data: {} })).json();
+      const frames = await fallback.evaluate(async state => {
+        const { paint } = await import('/art.js');
+        const proto = CanvasRenderingContext2D.prototype;
+        delete proto.filter;
+        const draw = proto.drawImage;
+        let taps;
+        proto.drawImage = function(image, ...args) {
+          if (args.length === 2 && args[0] !== 0) taps[Math.abs(args[0])]++;
+          return draw.call(this, image, ...args);
+        };
+        const canvas = document.createElement('canvas');
+        canvas.width = 408;
+        const eyeX = state.me.x * 24 + 12, eyeY = state.me.y * 24 + 12;
+        return [0, 16].map(now => {
+          taps = { 1.5: 0, 3: 0 };
+          paint(canvas, state, now, null, null, { left: eyeX - 204, top: eyeY - 156, zoom: 1, eyeX, eyeY });
+          return taps;
+        });
+      }, state);
+      assert.deepEqual(frames, [{ 1.5: 6, 3: 6 }, { 1.5: 6, 3: 6 }], 'both layers retain offset taps across frames');
+    } finally {
+      await fallback.close();
+    }
     await page.goto(origin);
     const map = page.locator("#map"),
       action = page.locator("#talk"),
@@ -139,6 +167,7 @@ const { once } = require("node:events");
     await phone.tap();await click('Maps');
     const atlas=page.locator('#atlas');await atlas.waitFor();
     assert.equal(await page.getByRole('button',{name:'Walk to Gymnasium',exact:true}).count(),0);
+    assert.deepEqual(await page.getByRole('button',{name:/^Walk to /}).allTextContents(),['Walk to my locker']);
     await click('Overview');await click('Find me');await click('Zoom in');await click('Zoom out');
     await page.waitForTimeout(200);
     await page.screenshot({path:'data/screens/pocket-map.png'});
@@ -152,7 +181,7 @@ const { once } = require("node:events");
     await click('Overview');await page.waitForTimeout(250);
     const bounds=await atlas.boundingBox(),unit=(bounds.width-18)/81;
     await page.touchscreen.tap(bounds.x+bounds.width/2-4*unit,bounds.y+bounds.height/2-11*unit-14);
-    await click('Walk here · Locker #1');await until(p=>!p.room&&p.y===3&&p.x===p.locker.x);
+    await click('Go here');await until(p=>!p.room&&p.y===3&&p.x===p.locker.x);
     await stationary();await page.screenshot({path:'data/screens/main-lockers.png'});
     const pinch=async(type,d)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:d?[await point(204-d,156),await point(204+d,156)]:[]});
     await pinch('touchStart',32);await pinch('touchMove',180);await pinch('touchEnd');
@@ -172,14 +201,40 @@ const { once } = require("node:events");
     await page.reload();await map.waitFor();await click('Map');
     await click('Zoom in');await click('Zoom in');await page.waitForTimeout(180);
     await page.screenshot({path:'data/screens/remembered-hall.png'});
-    await click('Walk to Science lab');await until(p=>p.y>10);await page.keyboard.press('ArrowLeft');
+    assert.deepEqual(await page.locator('.mapActions button:visible').allTextContents(),['Open my locker']);
+    const chooseLab=async()=>{
+      await click('Overview');await page.waitForTimeout(220);
+      const r=await atlas.boundingBox(),unit=(r.width-18)/81;
+      await page.touchscreen.tap(r.x+r.width/2+6*unit,r.y+r.height/2+8*unit-14);
+      await click('Go here');
+    };
+    await chooseLab();await until(p=>p.y>10);await page.keyboard.press('ArrowLeft');
     const stopped=await stationary();assert.equal(stopped.room,0);
-    await phone.tap();await click('Maps');await click('Walk to Science lab');
+    await phone.tap();await click('Maps');await chooseLab();
     await until(p=>p.room===4);assert.equal((await post(page)).entryY,22);
+    await click('Map');await click('Zoom in');await click('Zoom in');await page.waitForTimeout(250);
+    const area=await atlas.boundingBox();
+    const tile=(dx,dy)=>page.touchscreen.tap(area.x+area.width/2+dx*15*16/9,area.y+area.height/2+dy*15*16/9);
+    await tile(4,5);await page.waitForTimeout(200);assert.ok(await page.getByText('Go here',{exact:true}).isHidden());
+    await tile(-6,0);await page.getByText('Go here',{exact:true}).waitFor();
+    assert.equal((await post(page)).room,4);
+    await click('Go here');await until(p=>!p.room&&p.x===8&&p.y===22);
     await page.setViewportSize({width:1280,height:820});
     await phone.tap();await click('Maps');await click('Overview');
     await page.waitForTimeout(180);
     await page.screenshot({path:'data/screens/map-desktop.png'});
+    // Walk to the athletics wing and verify the room is not a windowed classroom.
+    await click('All apps');await page.locator('#close').tap();
+    await page.keyboard.down('ArrowUp');await until(p=>p.y<=6);await page.keyboard.up('ArrowUp');
+    await page.keyboard.down('ArrowLeft');await until(p=>p.x<=-8);await until(p=>p.x<=-26);await page.keyboard.up('ArrowLeft');
+    const west=await stationary();await tap(204+(-26-west.x)*24,156+(1-west.y)*24);
+    await until(p=>p.room===6);await page.getByText('◆ Athletic locker room').waitFor();
+    await stationary();await page.screenshot({path:'data/screens/athletic.png'});
+    assert.equal(await map.evaluate(m=>{
+      const px=m.getContext('2d').getImageData(0,0,408,72).data;
+      for(let i=0;i<px.length;i+=4)if(px[i]===131&&px[i+1]===216&&px[i+2]===239)return true;
+      return false;
+    }),false);
     assert.deepEqual(errors,[]);
     console.log('South entrance, exploration, saved map, interruption and return passed');
   } finally {

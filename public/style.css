@@ -516,13 +516,40 @@ footer {padding:0 2px env(safe-area-inset-bottom)}
 .ring-panel span {flex:1;color:#a4f0d2}
 .ring-panel button:first-of-type {background:#94eac9;color:#202337}
 #family-view button,.ring-panel button {touch-action:manipulation;min-height:44px}
-#family-view article {margin-top:14px}
-.family-chat {max-height:min(30dvh,230px);overflow:auto;background:#221e40;padding:10px;border-radius:14px;margin:10px 0;scrollbar-width:none}
-.family-chat>div {padding:9px;margin:7px 0;border-radius:11px;max-width:91%;font:500 15px/1.4 system-ui}
-.family-chat .incoming {background:#514780}
-.family-chat .outgoing {background:#22585c;margin-left:auto}
-.family-chat small {font-weight:bold}
-#content .text-choice {width:100%;text-align:left;margin:5px 0;font:600 15px/1.35 system-ui}
+dialog[data-handset=family]{background:#19182f;color:#fff6de;font:500 15px/1.4 system-ui}
+[data-handset=family] #dialogTitle{margin:0 0 6px;color:#fff6de;font:800 23px system-ui}
+#family-view small{font:500 13px/1.4 system-ui;color:#ccc9e8}
+#family-view button,.ring-panel button{border:0;margin:0;box-shadow:none;font:650 14px system-ui;border-radius:15px;padding:8px 12px}
+#family-view article{margin:12px 0;background:none;padding:0;border:0;box-shadow:none}
+.familyContact,.familyNav,.call-stage{display:flex;align-items:center;gap:10px}
+.familyContact{width:100%;background:#302c50;color:white;text-align:left}
+.familyContact>span:last-child{min-width:0;flex:1}
+.familyContact .preview{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:4px;color:#d6d2ed;font-weight:400}
+#family-view .familyContact small{color:#7cf3cc}
+.familyBadge,.ring-panel .familyBadge{flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:#ffca70;color:#291f3c;font:bold 19px monospace;width:42px;height:42px}
+.familyBadge.Dad{background:#8fe6de}.familyBadge.Family{background:#cbb2ff;font-size:15px}
+.familyNav{justify-content:space-between;margin:0 0 4px}
+#family-view .familyNav button:first-child{padding-left:0;background:transparent;color:#aae8ee}
+#family-view .familyNav button:first-child::before{content:'‹ ';font-size:18px}
+.call-stage{margin-top:12px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 9px;text-align:left;border-radius:18px;background:#124842;padding:12px}
+.call-stage .familyBadge{grid-row:1/3}.call-stage b{font-size:14px}.call-stage small{grid-column:2}
+#family-view .call-stage small{color:#a4e7cb}
+#family-view .call-stage button,.ring-panel button:last-child{background:#ac3044;color:white;grid-column:3;grid-row:1/3}
+.family-chat{max-height:min(31dvh,245px);overflow:auto;overscroll-behavior:contain;scrollbar-width:none;margin:12px 0;text-align:left}
+.family-chat>div{padding:10px 14px;margin:8px 0;border-radius:19px;max-width:89%;width:fit-content;font:500 15px/1.4 system-ui;overflow-wrap:anywhere}
+.family-chat .incoming{background:#39345e;border-bottom-left-radius:4px;color:white}
+.family-chat .outgoing{background:#99e8d2;border-bottom-right-radius:4px;margin-left:auto;color:#102f37}
+#family-view .family-chat .outgoing small{color:#21605a}
+#family-view .family-chat .incoming small{color:#ffda88}
+#family-view .family-chat div small{display:block;font-weight:700;margin-bottom:3px}
+.callEvent,.composeHint{display:block;margin:8px 0;text-align:center}
+.family-chat>div>div{white-space:pre-wrap}
+.familyComposer{display:flex;align-items:flex-end;gap:8px;padding-top:12px;border-top:1px solid #51496d}
+.familyComposer textarea{flex:1;min-width:0;resize:vertical;box-sizing:border-box;background:#282642;border-radius:16px;border:1px solid #776f96;color:white;font:400 16px/1.35 system-ui;padding:11px 12px}
+.familyComposer textarea::placeholder{color:#d7cfea}
+.familyComposer textarea:focus{outline:2px solid #99e8d2}
+#family-view .familyComposer button{background:#99e8d2;color:#162848;max-width:32%;white-space:normal}
+#family-view .familyComposer button:disabled{opacity:.55}
 .reviewer {display:flex;gap:10px;align-items:center;background:#e2ebde;border-radius:16px;padding:10px;margin:10px 0}
 .reviewer canvas {width:48px;height:48px;flex:none;border-radius:12px}
 .nominations article {margin-top:14px;line-height:1.5}
@@ -582,6 +609,7 @@ dialog[data-handset=fullMap]{width:100vw;height:100dvh;max-height:100dvh;max-wid
 [data-handset=fullMap] #content .mapReturn{grid-column:2;padding:8px 14px;font-size:14px}
 [data-handset=fullMap] #close{display:none}
 [data-handset=fullMap] #atlas{height:100%;min-height:0}
-[data-handset=fullMap] .directory{max-height:15dvh;overflow-y:auto;scrollbar-width:none}
+.mapActions{display:flex;gap:8px;justify-content:center}
+.mapActions button{min-height:44px;flex:1;padding:8px 4px;font:700 14px system-ui}
 [data-handset=fullMap] #content small{color:#c9c2e5}
-@media(max-height:540px){[data-handset=fullMap] #content small,[data-handset=fullMap] .directory{display:none}[data-handset=fullMap] #content{grid-template-rows:auto minmax(120px,1fr) auto auto}}
+@media(max-height:540px){[data-handset=fullMap] #content small{display:none}[data-handset=fullMap] #content{grid-template-rows:auto minmax(120px,1fr) auto auto}}

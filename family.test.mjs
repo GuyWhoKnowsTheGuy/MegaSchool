@@ -132,63 +132,38 @@ test("Willingness and means are independent and neither parent can spend the res
   }
 });
 
-test("Private follow-ups stay out of family chat for both parents", () => {
-  const g = open(":memory:", enroll.invite, 0);
-  try {
-    const { key } = g.act("", enroll, 0);
-    const act = (a, t) => g.act(key, a, t * 10000).state.me.phone;
-    const text = (thread, topic, t) => act({ op: "familyText", thread, topic }, t);
-    act({ op: "ackRegistration" }, 0);
-    text("Mom", "rough", 0);
-    text("Dad", "venture", 0);
-    text("Family", "hello", 1);
-    const replies = act({}, 2).events.filter(e => e.thread === "Family" && e.sender !== "Me");
-    assert.equal(replies.length, 2);
-    for (const reply of replies) assert.doesNotMatch(reply.text, /rough day|pitch that idea|you tell me/i);
-    text("Mom", "hello", 2);
-    text("Dad", "hello", 2);
-    const privateReplies = act({}, 3).events.slice(-2);
-    assert.match(privateReplies[0].text, /rough day/);
-    assert.match(privateReplies[1].text, /pitch that idea/);
-  } finally { g.close(); }
+test("Family: student words stay in their thread, unchanged and unanswered",()=>{
+  const path=mkdtempSync(tmpdir()+'/words-')+'/test.sqlite';
+  const g=open(path,enroll.invite,0),{key}=g.act('',enroll,0);
+  const act=(a,t=0)=>g.act(key,a,t*10000).state.me.phone;
+  act({op:'ackRegistration'});
+  const before=saved(path);
+  const words=['  <b>Mom</b> 🌻\nsecond line  ','Outgoing call','I want to talk to both of you.'];
+  ['Mom','Dad','Family'].forEach((thread,i)=>act({op:'familyText',thread,text:words[i]}));
+  const phone=act({},3);
+  assert.deepEqual(phone.events.map(e=>[e.thread,e.sender,e.text]),[['Mom','Me',words[0]],['Dad','Me',words[1]],['Family','Me',words[2]]]);
+  assert.equal(phone.messages,undefined);assert.equal(phone.canRelay,undefined);
+  const after=saved(path);assert.deepEqual(after.line.pending,[]);
+  for(const name of ['Mom','Dad']){
+    assert.deepEqual(before[name].memories,after[name].memories);assert.equal(before[name].trust,after[name].trust);
+  }
+  assert.ok(!JSON.stringify(g.act('',{...enroll,name:'Cedar'},30000).state).includes('second line'));
+  g.close();const reopen=open(path,enroll.invite,0);
+  assert.deepEqual(reopen.act(key,{},30000).state.me.phone.events,phone.events);reopen.close();
 });
 
-test("Family phone: limited disclosure, group, private replies, trust and missed call lifecycle", () => {
-  const path = mkdtempSync(tmpdir() + "/contacts-") + "/test.sqlite";
-  let g = open(path, enroll.invite, 0);
-  const { key } = g.act("", enroll, 0);
-  const act = (a = {}, tick = 0) => g.act(key, a, tick * 10000).state.me;
-  const chat = (thread, topic, tick = 0) =>
-    act({ op: "familyText", thread, topic }, tick).phone;
-  assert.throws(() => chat("Mom", "hello"));
-  let phone = act({ op: "ackRegistration" }).phone;
-  assert.deepEqual(phone.events, []);
-  assert.throws(() => chat("Dad", "secret"));
-  assert.throws(() => chat("School", "hello"));
-  phone = chat("Mom", "venture");
-  assert.equal(phone.events.length, 1);
-  assert.equal(phone.events[0].sender, "Me");
-  assert.equal(act({}, 1).phone.events.at(-1).sender, "Mom");
-  assert.ok(saved(path).Mom.memories.some((m) => m.subject === "venture"));
-  assert.equal(saved(path).Dad.memories.length, 0);
-  assert.throws(() => chat("Dad", "relay", 1));
-  chat("Mom", "relay", 1);
-  const h = saved(path);
-  assert.ok(
-    h.Dad.memories.some((m) => m.source === "Mom" && m.subject === "venture"),
-  );
-  assert.equal(
-    act({}, 2).phone.events.some((e) => e.sender === "Dad"),
-    false,
-  );
-  chat("Family", "rough", 2);
-  assert.deepEqual(
-    act({}, 3)
-      .phone.events.slice(-2)
-      .map((e) => e.sender),
-    ["Mom", "Dad"],
-  );
-  assert.ok(saved(path).Dad.trust > 50);
+test('Family: validate free text, preserve check-ins and leave the last utterance to the student',()=>{
+  const path=mkdtempSync(tmpdir()+'/contacts-')+'/test.sqlite';
+  let g=open(path,enroll.invite,0);
+  const {key}=g.act('',enroll,0);
+  const act=(a={},tick=0)=>g.act(key,a,tick*10000).state.me;
+  const chat=(thread,text)=>act({op:'familyText',thread,text});
+  assert.throws(()=>chat('Mom','hi'));
+  let phone=act({op:'ackRegistration'}).phone;
+  assert.throws(()=>act({op:'familyText',thread:'Dad',topic:'hello'}));
+  assert.throws(()=>chat('School','hi'));
+  for(const bad of [' ','','a'.repeat(1001),null,{},23])assert.throws(()=>chat('Mom',bad));
+  assert.equal(chat('Mom','a'.repeat(1000)).phone.events.at(-1).text.length,1000);
   assert.equal(act({}, 4).phone.ring, undefined);
   const ring = act({}, 8).phone.ring;
   assert.ok(ring);
@@ -205,10 +180,13 @@ test("Family phone: limited disclosure, group, private replies, trust and missed
   assert.equal(phone.call.thread, next.thread);
   assert.throws(() => act({ op: "familyCall", thread: "Dad" }, 104));
   phone = act(
-    { op: "familySpeak", id: phone.call.id, topic: "hello" },
+    { op: "familySpeak", id: phone.call.id, thread:phone.call.thread, text:"I’ll see you later!" },
     104,
   ).phone;
   assert.equal(phone.events.at(-1).kind, "voice");
+  assert.equal(phone.events.at(-1).sender,'Me');
+  assert.equal(phone.events.at(-1).text,'I’ll see you later!');
+  assert.throws(()=>act({op:'familySpeak',id:phone.call.id,thread:'Family',text:'hi'},104));
   assert.equal(
     act({ op: "familyEnd", id: phone.call.id }, 104).phone.call,
     undefined,
@@ -217,7 +195,7 @@ test("Family phone: limited disclosure, group, private replies, trust and missed
   assert.equal(phone.call.thread, "Dad");
   assert.equal(act({}, 112).phone.call, undefined);
   assert.throws(() =>
-    act({ op: "familySpeak", id: phone.call.id, topic: "hello" }, 112),
+    act({ op: "familySpeak", id: phone.call.id, thread:phone.call.thread, text:"I’ll see you later!" }, 112),
   );
   const other = g.act("", { ...enroll, name: "Cedar" }, 1120000).state;
   assert.ok(!other.people[0].phone && !other.people[0].household);

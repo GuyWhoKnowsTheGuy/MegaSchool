@@ -154,7 +154,7 @@ test("Four account Souls, private per-world progress, calendars and historic enr
     assert.equal(early.people.length, 0);
     assert.equal(early.me.account.balance, 0);
     assert.throws(() =>
-      act(0, "familyText", { thread: "Mom", topic: "hello" }, old),
+      act(0, "familyText", { thread: "Mom", text: "hello" }, old),
     );
     act(0, "answer", { id: early.me.reflection.id, choice: 1 }, old);
     act(
@@ -260,6 +260,13 @@ test("A different walkable plan per era, distinct rooms, private clubs, separate
         (p = act(0, "move", { dx, dy }, dest, (t += 100)).me);
       assert.deepEqual([p.x,p.y],[8,15]);
       for (let i = 0; i < 12; i++) move(0, -1);
+      if(dest===old){
+        while(p.x!==p.locker.x)move(Math.sign(p.locker.x-p.x),0);
+        const letter={thread:'Mom',text:'I wrote this at my locker.'};
+        const sent=act(0,'familyText',letter,dest,t).me.phone.events.at(-1);
+        assert.equal(sent.text,letter.text);assert.equal(sent.kind,'letter');
+        assert.throws(()=>act(0,'familyText',{...letter,thread:'Family'},dest,t));
+      }
       for (const x of [...start.doors].sort((a, b) => a - b)) {
         const steps = Math.abs(x - p.x);
         for (let j = 0; j < steps; j++) move(Math.sign(x - p.x), 0);
@@ -314,7 +321,7 @@ test("A founder flag in a request cannot cross the bootstrap boundary; private f
     assert.throws(() => act(1, "inspectPeer", { code }));
     seed("GCHS");
     act(0, "enterRealm", { destination: gchs });
-    act(0, "familyText", { thread: "Mom", topic: "rough" }, gchs);
+    act(0, "familyText", { thread: "Mom", text: "A rough day" }, gchs);
     act(0, "create", { name: "Old radio" }, gchs);
     act(0, "parentAnswer", { parent: "Mom", id: "Mom-0", choice: 2 }, gchs);
     const home = act(0, undefined, {}, "Eville", 10000);

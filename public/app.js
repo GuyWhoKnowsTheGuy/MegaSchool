@@ -428,9 +428,9 @@ function actions() {
   if(atLocker())list.push(['Open locker #'+s.me.locker.number,openLocker]);
   const door = entrance(s.doors,x,y)-1;
   if (!room && door !== -1)
-    list.push(['Enter ' + s.rooms[door+1], () => { target = {room,x,y,exit:'ArrowUp'}; }]);
+    list.push(['Enter ' + s.rooms[door+1], () => { recenter();target = {room,x,y,exit:'ArrowUp'}; }]);
   if (room && x === 8 && y >= 8)
-    list.push(['Exit to hall', () => { target = {room,x:8,y:9,exit:'ArrowDown'}; }]);
+    list.push(['Exit to hall', () => { recenter();target = {room,x:8,y:9,exit:'ArrowDown'}; }]);
   if (room && y === 3 && Math.abs(x-8) <= 2)
     list.push([[3,13,16,17].includes(room) ? 'View clubs' : room===19?'Student market':room===20 ? 'General Co-op' : 'Bell schedule', board]);
   return list;
@@ -926,9 +926,11 @@ function navigateTo(destination,row=3,known=null) {
   if (s.me.mode!=='Live') return;
   dialog.close();
   stop();
+  recenter();
   journey=destination;routeRow=row;
   // A locker is always available. Legacy saves may have a known door but no trail.
-  if(known && destination!=='locker' && known.has(`${s.doors[destination-1]},${row}`))exploredRoute=known;
+  if(typeof destination==='object')exploredRoute=known;
+  else if(known && destination!=='locker' && known.has(`${s.doors[destination-1]},${row}`))exploredRoute=known;
   nextLeg();
 }
 function nextLeg() {
@@ -939,6 +941,7 @@ function nextLeg() {
     return;
   }
   if (p.room) target={room:p.room,x:8,y:9,exit:'ArrowDown'};
+  else if (typeof journey==='object') target={room:0,x:journey.x,y:journey.y};
   else if (journey==='locker') target={room:0,x:p.locker.x,y:3};
   else target={room:0,x:s.doors[journey-1],y:routeRow,exit:'ArrowUp'};
 }
@@ -955,53 +958,48 @@ function directory(full=false){
   const note=el('small',''), canvas=el('canvas','');canvas.id='atlas';
   canvas.setAttribute('aria-label','Explored halls and destinations');
   const tools=el('div','');tools.className='mapTools';
-  const go=btn('',()=>depart(selected));go.className='gold';
-  const hint=el('small','Drag to explore. Tap a pin to choose where to walk.');
-  const list=el('div','');list.className='directory';
-  let zoom=15,center=null,pins=[],selected=null,previous='',data,source;
+  const hint=el('small','');
+  const row=el('div','');row.className='mapActions';
+  const locker=btn('Walk to my locker',()=>depart(data.places.find(p=>p.room==='locker')),row);
+  const go=btn('Go here',()=>depart(selected),row);go.className='gold';
+  let zoom=15,center=null,pins=[],selected=null,data,source;
   function depart(place){
     if(!place||s.me.mode!=='Live')return;
     if(place.room==='locker'&&atLocker())return openLocker();
-    navigateTo(place.room,place.y,data.seen);
+    navigateTo(place.room??place,place.y,data.seen);
   }
   function tool(text,title,fn){btn(text,fn,tools).setAttribute('aria-label',title)}
   const adjust=f=>zoom=clamp(zoom*f,2,108);
   tool('−','Zoom out',()=>adjust(0.75));tool('+','Zoom in',()=>adjust(4/3));
-  tool('Find me','Find me',()=>{center=null;zoom=15});
-  tool('Overview','Overview',()=>{center={x:8,y:14};zoom=(canvas.clientWidth-18)/81});
+  tool('Find me','Find me',()=>{selected=null;center=null;zoom=15});
+  tool('Overview','Overview',()=>{selected=null;center={x:8,y:14};zoom=(canvas.clientWidth-18)/81});
   const here=()=>s.me.room?outside(s.me,s.doors):s.me;
   gestures(canvas,{
     ready:()=>dialog.open,zoom:()=>zoom,scale:value=>zoom=clamp(value,2,108),
     begin(g){const {x,y}=center||here();g.a=x;g.b=y},
     pan(g,dx,dy){center={x:clamp(g.a-dx/zoom,-32,48),y:clamp(g.b-dy/zoom,0,28)}},
     tap(e){
-      selected=pins.find(p=>Math.abs(e.offsetX-p.u)<=p.width && Math.abs(e.offsetY-p.v)<=15)?.place;
-      if(selected){center={x:selected.x,y:selected.y};zoom=Math.max(zoom,15)}
+      const origin=center||here();
+      const x=Math.round(origin.x+(e.offsetX-canvas.width/2)/zoom);
+      const y=Math.round(origin.y+(e.offsetY-canvas.height/2)/zoom);
+      selected=pins.find(pin=>Math.abs(e.offsetX-pin.u)<=pin.width && Math.abs(e.offsetY-pin.v)<=pin.height)?.place;
+      if(!selected && data.seen.has(`${x},${y}`)&&floor(x,y))selected={x,y};
+      if(selected)center={x:selected.x,y:selected.y};
     }
   });
   function refresh(t){
     if(!dialog.open||!canvas.isConnected)return;
-    const p=s.me;
+    const p=s.me,live=p.mode==='Live';
     if(source!==s){
       source=s;data=discoveries(s);
-      const signature=[p.mode,p.room,atLocker(),...data.places.map(d=>d.x+','+d.y)].join('|');
-      if(signature!==previous){
-        previous=signature;list.replaceChildren();
-        for(const place of data.places){
-          const duplicate=data.places.some(other=>other!==place&&other.room===place.room);
-          const name=place.room==='locker'?'my locker':place.name+(duplicate?(place.y===22?' · South':' · Main'):'');
-          const b=btn(place.room==='locker'&&atLocker()?'Open my locker':'Walk to '+name,()=>depart(place),list);
-          b.disabled=p.mode!=='Live'||p.room===place.room;
-        }
-      }
       note.textContent='You are here · '+(p.room?s.rooms[p.room]:hallName(p));
-      hint.textContent=p.mode==='Live'?'Drag to explore. Tap a pin or choose a destination below.':'Auto discoveries appear here. Go Live to choose a route.';
+      locker.disabled=!live;
+      locker.textContent=atLocker()?'Open my locker':'Walk to my locker';
     }
-    go.hidden=!selected;
-    if(selected){
-      go.textContent=selected.room==='locker'&&atLocker()?'Open my locker':'Walk here · '+selected.name;
-      go.disabled=p.mode!=='Live'||p.room===selected.room;
-    }
+    go.hidden=!selected||!live;
+    go.disabled=selected?.room===p.room;
+    hint.textContent=!live?'Go Live to choose a route.':selected?
+      (selected.name||'Hallway · '+hallName(selected)):'Tap a pin or explored floor to choose a destination.';
     pins=drawAtlas(canvas,data,center||here(),here(),zoom,t,selected,p.look,s);
     requestAnimationFrame(refresh);
   }
@@ -1058,8 +1056,13 @@ function openLocker(){
 function familyNotice(line) {
   return !!(line && (line.ring || line.call || Object.keys(line.unread).length));
 }
+function familyBadge(parent,name){
+  const badge=el('span',name==='Family'?'M+D':name[0],parent);
+  badge.className='familyBadge '+name;badge.setAttribute('aria-hidden','true');
+}
 function callBanner(parent,ring){
   const row=el('div','',parent);row.className='ring-panel';
+  familyBadge(row,ring.thread);
   el('span',`${ring.thread} calling…`,row);
   for(const answer of [true,false])btn(answer?'Answer':'Decline',()=>{
     stop();
@@ -1084,13 +1087,23 @@ function syncFamily(){
   const view=$('family-view');
   if(!view || view.dataset.version===lineVersion(line))return;
   const thread=view.dataset.thread;
+  // Polling may bring a ring while the student is typing. Never move a
+  // draft between threads, or turn an unsent call response into a text.
+  const draft=view.querySelector('textarea');
+  const focused=draft&&document.activeElement===draft;
   if(thread)familyThread(thread);else familyInbox();
+  const fresh=$('family-view')?.querySelector('textarea');
+  if(draft&&fresh&&draft.dataset.channel===fresh.dataset.channel){
+    fresh.value=draft.value;fresh.oninput();
+    if(focused){fresh.focus();fresh.setSelectionRange(draft.selectionStart,draft.selectionEnd)}
+  }
 }
 function lineVersion(line){
   return [line.ring?.id,line.call?.id,line.events.at(-1)?.id,s.me.mode].join(':');
 }
 function familyScreen(title,thread=''){
   handset(title,'app');
+  dialog.dataset.handset='family';
   const view=el('div','');view.id='family-view';view.dataset.thread=thread;
   view.dataset.version=lineVersion(s.me.phone);
   return view;
@@ -1105,16 +1118,21 @@ function familyInbox(){
   for(const thread of (paper?['Mom','Dad']:['Mom','Dad','Family'])){
     const row=el('article','',view);
     const last=line.events.findLast(e=>e.thread===thread);
-    btn(thread==='Family'?'Family chat':thread,()=>familyThread(thread),row);
-    if(line.unread[thread])el('small',' ● New',row);
-    el('div',last?`${last.sender}: ${last.text}`:'Start a conversation',row);
+    const name=thread==='Family'?'Family chat':thread;
+    const item=btn('',()=>familyThread(thread),row);item.className='familyContact';
+    item.setAttribute('aria-label',name);familyBadge(item,thread);
+    const text=el('span','',item);el('b',name,text);
+    if(line.unread[thread])el('small',' ● New',text);
+    el('span',last?`${last.sender}: ${last.text}`:'Start a conversation',text).className='preview';
   }
   el('small',paper?'Missed calls leave a written message at the office.':'Calls use dialogue, not your microphone. A missed call leaves a voicemail transcript.',view);
 }
 function familyThread(thread){
   const line=s.me.phone, live=s.me.mode==='Live', call=line.call?.thread===thread?line.call:null;
   const view=familyScreen(thread==='Family'?'Family chat':thread,thread);
-  btn('All conversations',familyInbox,view);
+  const header=el('div','',view);header.className='familyNav';
+  btn('All conversations',familyInbox,header).setAttribute('aria-label','All conversations');
+  el('small',thread==='Family'?'Mom, Dad and you':`Only you and ${thread}`,view);
   const paper=s.campus?.era==='paper';
   if(live && line.ring && (!paper||s.me.room===3))callBanner(view,line.ring);
   function act(op,args={}){
@@ -1123,16 +1141,22 @@ function familyThread(thread){
     send(op,{thread,...args}).finally(()=>delete view.dataset.busy);
   }
   if(call){
-    el('h3',`On a call with ${thread}`,view);
-    if(live)btn('Hang up',()=>act('familyEnd',{id:call.id}),view).className='gold';
+    const stage=el('div','',view);stage.className='call-stage';familyBadge(stage,thread);
+    el('b',`On a call with ${thread}`,stage);
+    el('small',paper?'Office landline':'In-game call · No mic',stage);
+    if(live)btn('Hang up',()=>act('familyEnd',{id:call.id}),stage);
+
   }else if(live && (!paper||s.me.room===3) && !line.call && !line.ring && thread!=='Family'){
-    btn('Call '+thread,()=>act('familyCall'),view).className='gold';
+    btn('Call '+thread,()=>act('familyCall'),header).className='gold';
   }
   const log=el('div','',view);log.className='family-chat';log.setAttribute('role','log');
-  for(const e of line.events.filter(e=>e.thread===thread)){
+  for(const e of line.events.filter(e=>e.thread===thread && (!call || (e.kind==='voice'&&e.id>call.id)))){
+    if(e.kind==='ended'||e.kind==='connected'){
+      el('small',e.text,log).className='callEvent';continue;
+    }
     const bubble=el('div','',log);bubble.className=e.sender==='Me'?'outgoing':'incoming';
-    const kind=e.kind==='voicemail'?(paper?'Office note · ':'Voicemail · '):e.kind==='voice'?'Call · ':'';
-    el('small',`${kind}${e.sender} · Day ${Math.floor(e.tick/48)+1}`,bubble);
+    const kind=e.kind==='voicemail'?(paper?'Office note · ':'Voicemail · '):e.kind==='voice'?'Call · ':e.kind==='letter'?'Letter · ':'';
+    el('small',call?e.sender:`${kind}${e.sender} · Day ${Math.floor(e.tick/48)+1}`,bubble);
     el('div',e.text,bubble);
   }
   if(!log.childElementCount)el('small',thread==='Family'?'Both parents see this conversation.':`Messages here go to ${thread} only.`,log);
@@ -1143,11 +1167,27 @@ function familyThread(thread){
     el('p','Walk to the office for calls or your locker to send letters.',view);
     btn('Walk to office',()=>navigateTo(3),view);lockerRoute();return;
   }
-  el('small',call?'Say something':paper?'Write a letter':s.campus?.era==='flip'?'Send an SMS':'Send a text · Replies arrive in about 10 seconds.',view);
-  for(const [topic,text] of Object.entries(line.messages)){
-    if(topic==='relay' && !line.canRelay.includes(thread))continue;
-    btn(text,()=>act(call?'familySpeak':'familyText',{topic,id:call?.id}),view).className='text-choice';
-  }
+  const label=call?'What do you want to say?':paper?'Write a letter':s.campus?.era==='flip'?'Write an SMS':'Write a message';
+  const composer=el('div','',view);composer.className='familyComposer';
+  const input=el('textarea','',composer);
+  input.dataset.channel=thread+':'+(call?.id??'text');
+  input.rows=paper?6:2;input.maxLength=1000;input.placeholder=label;
+  input.setAttribute('aria-label',label);
+  const submit=btn(call?'Say':paper?'Send letter':'Send',()=>{
+    if(view.dataset.busy||!input.value.trim())return;
+    view.dataset.busy='yes';input.readOnly=true;submit.disabled=true;
+    const text=input.value;
+    send(call?'familySpeak':'familyText',{thread,text,id:call?.id},()=>{
+      const field=$('family-view')?.querySelector('textarea');
+      if(field&&field.dataset.channel===input.dataset.channel&&field.value===text){
+        field.value='';field.oninput();
+      }
+    }).finally(()=>{
+      delete view.dataset.busy;input.readOnly=false;input.oninput();
+    });
+  },composer);
+  input.oninput=()=>submit.disabled=input.readOnly||!input.value.trim();input.oninput();
+  el('small','Saved in the game. Leave out personal details.',view).className='composeHint';
 }
 function schools(selected=null){
   handset('Schoolverse','app');
@@ -1888,4 +1928,5 @@ function tapMap(e,avatar) {
     target = { room, x: person.x, y: person.y, person: person.id };
   else if (!avatar && y >= 72 && canSee(s.me,Math.floor(x/24),Math.floor(y/24)))
     target = { room, x: Math.floor(x / 24), y: Math.floor(y / 24) };
+  if(target)recenter();
 };

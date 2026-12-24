@@ -124,7 +124,48 @@ const headlines = ['','✦ SUNRISE ✦','NOODLE DAY','★ VOTE ★','BEAN LAB',
   'QUIET ZONE','WELCOME • 6TH','Y = MX + B','> HELLO WORLD',
   'STEAM PUNKS','SOUND CHECK','DEBATE NIGHT','THE FOURTH ESTATE',
   'CLUB FAIR','SUPPLIES','STUDENT STALLS','THE SIDE HUSTLERS'];
+// Benches and sports gear occupy the ordinary four obstacle footprints.
+function athleticRoom(){
+  const navy='#203854',blue='#347582',mint='#95decc',timber='#dc9249';
+  r(0,0,408,240,navy);
+  for(let j=3;j<10;j++)for(let i=0;i<17;i++){
+    const x=i*24,y=j*24;
+    r(x,y,23,23,(i+j)%2?'#a3cbc2':'#b9d7ce');
+    r(x+2,y+2,19,1,'#cee5d8');
+  }
+  r(0,4,408,3,gold);r(0,64,408,4,mint);
+  for(let i=0;i<12;i++){
+    const x=3+i*22+(i>=6?140:0);
+    box(x,10,20,53,i%2?blue:'#428c96');r(x+2,12,16,2,mint);
+    box(x+3,17,14,10,paper);label(String(i+1).padStart(2,'0'),x+10,25,navy,8);
+    for(let j=0;j<3;j++)r(x+5,50+j*3,10,1,navy);
+    r(x+13,33,4,7,ink);r(x+14,34,2,3,gold);
+  }
+  box(138,10,132,20,blue);label('ATHLETIC LOCKER ROOM',204,23,paper,10);
+  for(const x of [145,235]){
+    box(x,35,27,22,'#c9534e');r(x+4,57,19,3,gold);label('★',x+13,51,gold,16);
+  }
+  // Retired jersey.
+  box(182,37,44,12,paper);box(191,36,26,28,paper);r(199,36,10,4,navy);label('23',204,56,blue,15);
+  for(const x of [48,264])for(const y of [120,192]){
+    r(x+3,y+4,96,22,'#21334d44');box(x,y,96,24,navy);
+    for(const k of [4,82])r(x+k,y+15,9,8,ink);
+    for(const j of [0,8]){box(x,y+j,96,8,timber);r(x+2,y+j+1,92,1,'#ffd089')}
+    const u=x+((x===48)===(y===120)?12:58);
+    box(u,y-4,22,23,paper);r(u+3,y-3,3,21,blue);r(u+15,y-3,3,21,blue);
+    if(y===120){
+      const a=x===48?x+62:x+30;
+      box(a-10,y-5,20,14,'#eb7945');r(a-7,y-8,14,20,'#eb7945');
+      r(a-9,y+1,18,2,navy);r(a-1,y-7,2,18,navy);
+    }else{
+      const a=x===48?x+12:x+55;
+      box(a+8,y-7,12,9,navy);box(a,y,30,14,'#b9424d');r(a+6,y,3,13,paper);r(a+21,y,3,13,paper);
+    }
+  }
+  box(171,225,66,15,ink);label('▼ HALL',204,236,gold);
+}
 function hall(room, rooms, layout, doors) {
+  if(room===6)return athleticRoom();
   const era=layout.era;
   r(0, 0, 408, 72, "#ffc278");
   r(0, 0, 408, 7, ink);
@@ -139,7 +180,7 @@ function hall(room, rooms, layout, doors) {
     box(137, 10, 134, 49, room>4 ? themes[Math.floor((doors[room-1]+32)/16)] : "#226465");
     label(rooms[room], 204, 29, paper, 12);
     label(
-      era && room===10 ? 'GRADE '+layout.grade : era && room===6 ? layout.school :
+      era && room===10 ? 'GRADE '+layout.grade :
       era==='paper' && room===12 ? 'TYPE POOL' : era==='flip' && room===12 ? 'DIAL UP' : headlines[room],
       204,
       45,
@@ -176,7 +217,6 @@ function fixture(room,x,y,era) {
   for(let i=0;i<4;i++){
     const u=x+i*23+4;
     if(room===8)plant(u+9,y+2);
-    else if(room===6){box(u,y-10,18,26,teal);r(u+5,y-6,8,2,ink);r(u+12,y+2,2,5,gold)}
     else if(room===9 || room===18){
       for(let j=0;j<4;j++)box(u+j*5,y-4+(i+j)%5,5,18,[pink,teal,gold,paper][(j+i)%4]);
     }else if([12,16,20].includes(room)&&era==='paper'){
@@ -294,7 +334,7 @@ function layer(size){
   const image=document.createElement('canvas');image.width=image.height=size;
   return image.getContext('2d');
 }
-let scene,mid,far,low,softMask,farMask,edge;
+let scene,mid,far,softMask,farMask,edge;
 function fade(ctx,from,to,color){
   const gradient=ctx.createRadialGradient(336,336,from,336,336,to);
   gradient.addColorStop(0,'transparent');gradient.addColorStop(1,color);
@@ -302,17 +342,27 @@ function fade(ctx,from,to,color){
 }
 function perception(){
   if(!mid){
-    mid=layer(672);far=layer(672);low=layer(168);
+    mid=layer(672);far=layer(672);
     softMask=fade(mid,75,144,'black');farMask=fade(far,135,224,'black');
     edge=fade(scene,94,303,'#211e35');edge.addColorStop(.64,'#29214057');
   }
-  low.drawImage(scene.canvas,0,0,168,168);
+
   for(const g of [mid,far]){
     g.save();g.clearRect(0,0,672,672);
-    g.imageSmoothingEnabled=!('filter' in g);
-    g.filter=g===mid?'blur(1.45px)':'blur(2.7px)';
-    g.drawImage(g===mid&&'filter' in g?scene.canvas:low.canvas,0,0,672,672);
-    g.filter='none';g.globalCompositeOperation='destination-in';
+    if('filter' in g){
+      g.filter=g===mid?'blur(1.45px)':'blur(2.7px)';
+      g.drawImage(scene.canvas,0,0);
+      g.filter='none';
+    }else{
+      // Soft full-resolution taps for browsers without Canvas filters.
+      const d=g===mid?1.5:3;
+      let n=0;
+      for(const dx of [-d,0,d])for(const dy of [-d,0,d]){
+        g.globalAlpha=1/++n;g.drawImage(scene.canvas,dx,dy);
+      }
+      g.globalAlpha=1;
+    }
+    g.globalCompositeOperation='destination-in';
     g.fillStyle=g===mid?softMask:farMask;g.fillRect(0,0,672,672);g.restore();
   }
   scene.drawImage(mid.canvas,0,0);scene.drawImage(far.canvas,0,0);
@@ -498,7 +548,7 @@ export function drawAtlas(canvas,data,center,here,zoom,t,selected,look,s){
     if(zoom<7){
       const size=place.room==='locker'?7:5;
       box(u-Math.floor(size/2),v-5,size,10,color);
-      pins.push({u,v,width:Math.min(12,zoom*(place.room==='locker'?1:2)),place});
+      pins.push({u,v,height:10,width:Math.min(12,zoom*(place.room==='locker'?1:2)),place});
       continue;
     }
     box(u-8,v-9,17,18,ink);box(u-6,v-7,13,14,color);
@@ -508,15 +558,22 @@ export function drawAtlas(canvas,data,center,here,zoom,t,selected,look,s){
     }else{
       r(u-4,v-4,9,5,'#447395');r(u+2,v+2,2,2,ink);
     }
-    pins.push({u,v,width:Math.min(17,zoom*2),place});
+    pins.push({u,v,height:12,width:Math.min(17,zoom*2),place});
     if(active||zoom>=12){
       const text=place.name,width=text.length*6+10;
       const left=Math.max(1,Math.min(w-width-1,u-width/2));
       if(u<0||u>w)continue;
       const top=v-28-(place.room==='locker'?36:(Math.floor(place.x/4)&1)*18);
       box(left,top,width,16,color);label(text,left+width/2,top+12,ink,10);
-      pins.push({u:left+width/2,v:top+8,width:width/2,place});
+      pins.push({u:left+width/2,v:top+8,width:width/2,height:9,place});
     }
+  }
+  if(selected){
+    const cx=X(selected.x),cy=Y(selected.y);
+    for(const [radius,color] of [[13,ink],[11,gold]]){
+      c.beginPath();c.arc(cx,cy,radius,0,Math.PI*2);c.lineWidth=3;c.strokeStyle=color;c.stroke();
+    }
+    box(cx-3,cy-3,7,7,gold);
   }
   const x=X(here.x),y=Y(here.y);
   c.beginPath();c.arc(x,y-3,13+2*Math.sin(t/200),0,Math.PI*2);c.lineWidth=2;c.strokeStyle=pink;c.stroke();
