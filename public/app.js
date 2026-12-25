@@ -87,6 +87,10 @@ function error(msg) {
   if (dialog.open) el("p", msg);
   else $("error").textContent = msg;
 }
+import {tune} from './air.js';
+const entry=$('entry');
+$('jump').onclick=()=>entry.showModal();
+$('backTV').onclick=()=>entry.close();
 const privateGame=location.pathname.startsWith('/p/');
 if(privateGame)$('share-game').hidden=true;
 let realm=privateGame?'Eville':sessionStorage.getItem('school-universe')||'Eville';
@@ -123,6 +127,13 @@ function send(op, args = {}, done) {
           realm='Eville';sessionStorage.removeItem('school-universe');
           $("loading").hidden = true;
           $("start").hidden = false;
+          if(!privateGame && $('guestTV').hidden){
+            $('guestTV').hidden=false;
+            document.body.append(entry);
+            entry.append($('start'),$('error'));
+            tune($('guestStation'));
+            if(referral) entry.showModal();
+          }
           $("play").hidden = true;
           closeDialog();
           endConversation();
@@ -141,6 +152,14 @@ function send(op, args = {}, done) {
       if(wasPractice&&!s.broadcast?.practice&&!privateGame)$('share-game').hidden=false;
       if(s.me.observing)s.me.mode='Observe';
       if (initial) dropReferral();
+      if(entry.open)entry.close();
+      if(!$('guestTV').hidden){
+        $('guestTV').hidden=true;
+        $('guestStation').replaceChildren();
+        $('play').after($('error'));
+        $('play').before($('start'));
+      }
+      entry.remove();
       $("start").hidden = true;
       $("play").hidden = false;
       $("error").textContent = "";
@@ -1311,9 +1330,56 @@ function phone(){
   if(s.guardian)app('My Children','#b9f9e5','M16 27L5 16C-3 5 12 0 16 10C20 0 35 5 27 16ZM12 16H20',()=>location.assign('./#children'));
   if(!privateGame)app('Schoolverse','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
   if(!privateGame)app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
+  if(!privateGame){
+    app('TV','#ffce85','M3 9H29V27H3ZM9 3L16 9L23 3M22 14H24M22 20H24',watchTV);
+    app('AdMe','#ff9cc7','M3 13H10L26 6V26L10 19H3ZM9 19L12 28H17L14 21M10 13V19',adMe);
+  }
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
   el('div',b?.sales&&!b.buyer?'Review equity offer  →':fed(s.me.account?.balance??0)+'  →',card);
+}
+import {choices,outreach,surprise,effectiveChoices} from './spots.js';
+function watchTV(){
+  handset('MegaSchool TV','app');
+  tune(el('div',''),()=>s?.me.showAds ? effectiveChoices(s.me.fictionalAds) : []);
+}
+function adMe(){
+  handset('AdMe','app');
+  el('p','Advertising, by invitation only.');
+  el('small','Advertising may help support MegaSchool. All commercials here are fictional. Your choices only apply to fictional ads on MegaSchool TV. Uncheck anytime.');
+  btn('Watch MegaSchool TV',watchTV).className='gold';
+  const status=el('div','');status.setAttribute('role','status');
+  const list=el('fieldset','');list.className='adChoices';
+  function checked(name){return name==='Show Ads'?s.me.showAds:s.me.fictionalAds.includes(name)}
+  function option(name,parent){
+    const label=el('label','',parent);
+    const box=el('input','',label);box.type='checkbox';box.value=name;
+    box.checked=checked(name);
+    label.append(name);
+    box.onchange=()=>{
+      const selected=Array.from(list.querySelectorAll(':checked'),node=>node.value).filter(name=>name!=='Show Ads');
+      const showAds=list.querySelector('input').checked;
+      list.disabled=true;status.textContent='Saving…';
+      send('fictionalAds',{selected,showAds},()=>{status.textContent='Saved'}).finally(()=>{
+        if(!list.isConnected)return;
+        list.disabled=false;
+        if(status.textContent!=='Saved'){
+          status.textContent='Could not save. Try again.';
+          for(const input of list.querySelectorAll('input'))input.checked=checked(input.value);
+        }
+      });
+    };
+  }
+  option('Show Ads',list);
+  el('small','Turn ads off without losing your subscriptions.',list);
+  for(const [title,names] of choices){
+    const group=el('details','',list);el('summary',title,group);
+    for(const name of names)option(name,group);
+  }
+  option(outreach,list);
+  el('small','Open invitations from fictional brands to all students. No profiling.',list);
+  option(surprise,list);
+  el('small','Any fictional commercial. Five seconds, always skippable.',list);
 }
 function finance(page,title='Money'){
   handset(title,'finance');

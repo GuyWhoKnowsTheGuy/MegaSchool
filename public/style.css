@@ -647,3 +647,40 @@ dialog[data-handset=fullMap]{width:100vw;height:100dvh;max-height:100dvh;max-wid
  #play:has(#broadcast:not([hidden])) #hint{font-size:11px}
  #play:has(#broadcast:not([hidden])) #lecture{font-size:12px}
 }
+/* Guest station and handset receiver */
+#entry {padding:10px;max-height:calc(100dvh - 100px - 2 * env(safe-area-inset-bottom))}
+#entry form {width:100%;border:none;box-shadow:none;padding:8px}
+#guestTV {text-align:center;margin:4vh auto;width:min(100%,94vh)}
+#jump {margin:12px auto;font-size:clamp(16px,3vw,22px);padding:14px 24px}
+.airCabinet {display:flex;gap:2%;padding:2.5%;border:4px solid #271320;border-radius:22px;background:repeating-linear-gradient(175deg,#944925 0,#af6634 5px,#a35429 9px);box-shadow:inset 0 3px #f6be78,0 7px #150f23,0 16px 35px #10081775}
+.airScreen {flex:1;min-width:0;aspect-ratio:4/3;border:6px solid #201b26;border-radius:10% / 14%;overflow:hidden;position:relative;background:#211e35;box-shadow:0 0 0 2px #e29f60;display:grid;place-items:center}
+.airScreen canvas {position:absolute;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.airScreen:after {content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#12092915 0 1px,transparent 1px 4px);box-shadow:inset 0 0 28px #150d2bb0;border-radius:inherit}
+.airBadge {position:absolute;right:6%;bottom:6%;padding:2px 7px;background:#15122abf;color:white;font:bold clamp(11px,1.6vw,17px) monospace;letter-spacing:.08em;border-radius:4px}
+.airBadge.live {background:#b12a45}
+.airBars:not([hidden]) {position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,#eee 14%,#f7d854 14% 28%,#60dfdd 28% 42%,#7ccb61 42% 56%,#f585aa 56% 70%,#d8434f 70% 84%,#5551af 84%);color:white;text-shadow:2px 2px 3px black;font-size:20px}
+.airPanel {width:16%;min-width:54px;background:#32272c;border:2px solid #e9b471;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;color:#fbd295;font:italic bold clamp(12px,2vw,22px) Georgia}
+.airPanel button {position:relative;border:4px double #f8dba5;border-radius:50%;padding:0;width:80%;max-width:82px;aspect-ratio:1;background:radial-gradient(#53444b,#17141c);color:#fff2c5;box-shadow:0 4px 3px #111;font: bold 16px monospace}
+.airPanel button:after {content:'';position:absolute;inset:0;background:linear-gradient(#ffd68e,#ffd68e) center top/3px 19% no-repeat;transform:rotate(var(--turn,0deg));transition:transform .23s}
+.airPanel .airVolume {touch-action:none;user-select:none;cursor:ns-resize;font-size:12px;max-width:64px}
+.airPanel .airVolume:after {transition:transform .08s}
+.airPanel i {width:72%;height:24%;background:repeating-linear-gradient(#100d13 0 3px,#614b40 3px 6px)}
+.airInfo {margin-top:22px;color:#ffde91;text-align:center;font:bold clamp(14px,2vw,21px) monospace}
+.airInfo small {display:block;margin-top:6px;color:#d2c6eb;font-size:12px}
+@media(max-width:540px){#guestTV{margin-top:12vh}.airCabinet{flex-direction:column;gap:9px}.airScreen{flex:auto;width:100%}.airPanel{flex-direction:row;width:100%;height:60px}.airPanel i{height:65%;width:26%}.airPanel button{width:46px}.airPanel b{font-size:18px}}
+
+.adChoices {border:0;margin:10px 0;padding:0;min-width:0;font:600 15px/1.4 system-ui}
+.adChoices label,.adChoices summary {display:flex;align-items:center;gap:10px;padding:10px 5px;cursor:pointer;min-height:46px;border-bottom:1px solid #756799}
+.adChoices summary {display:list-item;color:#ffda86}
+.adChoices input {width:21px;height:21px;margin:0;accent-color:#76eed1}
+.adChoices small {display:block;color:#d4c9ef;padding:6px}
+.airAd:not([hidden]) {position:absolute;inset:0;z-index:2;background:repeating-conic-gradient(from 15deg,#ffd255 0deg 12deg,#ffbf5e 12deg 24deg);color:#321943;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;text-align:center;font:bold 15px/1.2 monospace}
+.airAd b {background:#402454;color:white;transform:rotate(-3deg);padding:4px 9px;font-size:17px}
+.airAd span {font-size:38px;animation:airPop .65s infinite alternate}
+.airAd em {color:#812451}
+.airAd:not([hidden]) {padding-bottom:48px;container-type:inline-size}
+#content .airAd button {position:absolute;right:12px;bottom:10px;display:flex;align-items:center;gap:9px;padding:6px 8px 6px 13px;margin:0;min-height:38px;border:1px solid #ffffff80;border-radius:20px;background:#20152bef;color:white;box-shadow:none;font:bold 14px system-ui}
+.airAd time {display:grid;place-items:center;width:22px;height:22px;border:2px solid #ffda77;border-radius:50%;font:bold 14px monospace;color:#fff0ba}
+@container (max-width:260px){.airAd b{font-size:13px}.airAd span{font-size:24px}.airAd div,.airAd em{font-size:12px}}
+@keyframes airPop {to{transform:scale(1.2) rotate(12deg)}}
+@media(prefers-reduced-motion:reduce){.airAd span{animation:none}}

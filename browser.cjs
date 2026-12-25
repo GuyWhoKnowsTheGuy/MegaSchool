@@ -37,6 +37,7 @@ const { chromium } = require("playwright"),
     const shot = (name) =>
       page.screenshot({ path: "data/screens/" + name + ".png" });
     await page.goto("http://localhost:4287");
+    await page.locator("#jump").click();
     await page.waitForSelector("#start:visible");
     assert.equal(
       await page.getAttribute("#invite", "placeholder"),
@@ -55,6 +56,7 @@ const { chromium } = require("playwright"),
       await page.evaluate(y => window.scrollTo(0, y), y);
       assert.equal(await footer.evaluate(e => e.getBoundingClientRect().bottom), 540);
     }
+    await page.locator("#entry").evaluate(e=>e.scrollTop=e.scrollHeight);
     assert.ok(await page.evaluate(() => document.querySelector("#start").getBoundingClientRect().bottom <=
       document.querySelector("footer").getBoundingClientRect().top));
     await page.setViewportSize({ width: 1200, height: 850 });
@@ -437,6 +439,7 @@ const { chromium } = require("playwright"),
       guest.setDefaultTimeout(3000);
       guest.on("pageerror", console.error);
       await guest.goto("http://localhost:4287");
+      await guest.locator("#jump").click();
       await guest.locator("#start:visible").waitFor();
       await guest.fill("#invite", "test-only");
       await guest.fill("#name", "Maple");
@@ -447,6 +450,7 @@ const { chromium } = require("playwright"),
       await receipt.waitFor();
       await isolated.clearCookies();
       await receipt.getByRole("button", { name: "OK" }).click();
+      await guest.locator("#jump").click();
       await guest.waitForSelector("#start:visible");
       assert.equal(await receipt.isVisible(), false);
       await guest.fill("#name", "Fern");

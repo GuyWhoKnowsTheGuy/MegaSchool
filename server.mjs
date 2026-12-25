@@ -1,5 +1,5 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
-import {schoolTick,schoolTime,personal,clockLabel,classmates} from './broadcast.mjs';
+import {schoolTick,schoolTime,personal,clockLabel,classmates,timetable} from './broadcast.mjs';
 import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
@@ -13,6 +13,7 @@ import { reflection, respond, tendencies, compareSouls } from "./reflections.mjs
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { choices, defaults, decide } from "./planner.mjs";
 import { advancePhone, phoneView, phoneAction, household, advanceHome, familyView, familyAction } from "./family.mjs";
+import {options as adOptions} from './public/spots.js';
 import {market} from './silver.mjs';
 import { manage, cooperative, settle } from "./coop.mjs";
 import { society, advance, summary, organize } from "./society.mjs";
@@ -215,6 +216,31 @@ function npcs(t,info,b) {
     if(q.line)return q;
     return {...q,line:['Did you hear the bell?','See you at lunch!','I keep taking the long way to class.','Meet me at Cross Hall after school.'][q.look],thanks:'Thanks!'};
   });
+}
+// Only the public Eville NPC generator feeds TV. Never serialize a world,
+// a player snapshot, dialogue, or a private-school roster here.
+function adPreferences(account){
+  const fictionalAds=account?.fictionalAds??[];
+  return {fictionalAds,showAds:account?.showAds===true};
+}
+function airFrame(now, tick, realtime) {
+  const clock = schoolTime(now);
+  const live = realtime && clock.open;
+  // Reconstruct the last school day's passing periods with short classroom cuts.
+  // These slots are deterministic (no player or saved tick input to positioning).
+  const beat = Math.floor(now / 1000) % 160;
+  const slot = personal({...clock,open:true},1).schedule.filter(v=>v.type==='pass')[Math.floor(beat/20)];
+  const second = live ? clock.second : slot.start + Math.min(300,(beat%20)*19);
+  const date = live ? clock.date : new Date(clock.day*86400000).toISOString().slice(0,10);
+  const b = {...clock, date, second, open:true};
+  const cast = npcs(tick,null,b).filter(q=>q.mode==='NPC').map(q=>({
+    ...publicAvatar(q), teacher:!!q.teacher
+  }));
+  return { now, live, date, time:clockLabel(second), cast, rooms, hall, doors:plan(null),
+    channels:['Pico','Maple','Byte'].map(id=>{
+      const schedule=personal(b,students.findIndex(row=>row[0]===id)+1);
+      return {id,period:schedule.schedule[schedule.index].name};
+    }) };
 }
 function record(p, t, type, text, why = "Your choice") {
   const stamp=p.schoolNow;
@@ -594,6 +620,13 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   household(p,Math.floor(t/48));
   let invitation, schools;
   if (broadcast&&control(p,a,broadcast,period,t,info)){}
+  else if(a.op==='fictionalAds'){
+    check(!admission && !broadcast?.practice && Array.isArray(a.selected) &&
+      a.selected.length<=adOptions.length && a.selected.every(k=>adOptions.includes(k)));
+    check(a.showAds===undefined || typeof a.showAds==='boolean');
+    identity.fictionalAds=[...new Set(a.selected)];
+    if(a.showAds!==undefined)identity.showAds=a.showAds;
+  }
   else if (a.op==='advanceGrade'){
     check(info);promote(info,p,t,check);
     record(p,t,'Yearbook',p.graduated?`Graduated · Class of ${info.start+4}`:`Started grade ${p.grade}`);
@@ -663,6 +696,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   w.online.set(p.id, now);
   const { routine, auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, billing, ...me } = p;
   // Older saves can still contain the retired Auto style. Never offer it as an instruction.
+  if(!admission)Object.assign(me,adPreferences(identity));
   me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
   if (!p.account || p.account.acknowledged) {
     me.reflection = reflection(p, now);
@@ -733,6 +767,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     );
   if (!load())
     save.run(JSON.stringify({ ...society(), start, tick: 0, players: [] }));
+  let evilleTick=load().tick;
   function sync(root,w,info,now,accounts,privateId){
     const broadcast=realtime?schoolTime(now):null;
     const init=!!broadcast&&!w.broadcastAnchor;
@@ -769,6 +804,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     settle(w,Math.floor(target/48),record);
     advance(w, target);
     w.tick = target;
+    if(w===root && !privateId)evilleTick=target;
     Object.defineProperty(w, "online", { value: online });
     Object.defineProperty(w, "invite", { value: invite });
     return changed;
@@ -879,7 +915,8 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       return {state:{...state,privateSchool:s.name,guardian:member.kind==='guardian',first},changed:changed||first||!!a.op};
     },
   });
-  return { act, schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary), close: () => db.close() };
+  const episodeSettings=key=>adPreferences(key?load().players.find(p=>p.auth===hash(key)):null);
+  return { act, episodeSettings, air:now=>airFrame(now,evilleTick,realtime), schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary), close: () => db.close() };
 }
 const files = {
   "/tv": "tv/index.html",
@@ -907,6 +944,8 @@ const files = {
   "/": "index.html",
   "/halls.js": "halls.js",
   "/fed.js":"fed.js", "/lease.js":"lease.js", "/silver.js":"silver.js",
+  "/spots.js": "spots.js",
+  "/air.js": "air.js",
   "/app.js": "app.js",
   "/traffic.js": "traffic.js",
   "/broadcast.js": "broadcast.js",
@@ -995,6 +1034,23 @@ if (import.meta.main) {
       const route=/^\/p\/([a-f0-9]{48})\/(access|play|game)?$/.exec(req.url);
       if(route)res.setHeader('Referrer-Policy','no-referrer');
       if (req.url.startsWith('/admin/') && !Object.hasOwn(files,req.url)) return await g.admin(req, res);
+      // Isolated fictional test episode. Never expose the fixture on a public host.
+      if(!publicHost && process.env.SCHOOL_PREVIEW==='1' && req.method==='GET'){
+        if(req.url==='/episode.json'){
+          const key=req.headers.cookie?.match(sessionPattern)?.[1];
+          res.setHeader('Content-Type','application/json');
+          return res.end(JSON.stringify({school:{hall,rooms,doors:plan(null)},
+            plans:[1,2,3].map(timetable),...g.episodeSettings(key)}));
+        }
+        if(['/episode.html','/episode.js','/episode.css'].includes(req.url)){
+          res.setHeader('Content-Type',mime[req.url.split('.').pop()]);
+          return res.end(readFileSync(new URL('public'+req.url,import.meta.url)));
+        }
+      }
+      if(req.method==='GET' && req.url==='/air.json'){
+        res.setHeader('Content-Type','application/json');
+        return res.end(JSON.stringify(g.air(Date.now())));
+      }
       if(req.method==='GET' && req.url==='/school-clock.json'){
         const {date,second,open,next,zone}=schoolTime(Date.now());
         res.setHeader('Content-Type','application/json');

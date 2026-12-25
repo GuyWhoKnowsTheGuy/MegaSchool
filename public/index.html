@@ -19,6 +19,10 @@
         Opening school… If this message stays here, restart the game server and
         refresh this page.
       </p>
+      <section id="guestTV" hidden aria-label="MegaSchool TV">
+        <div id="guestStation"></div>
+        <button class="gold" id="jump">Jump Into the World</button>
+      </section>
       <form id="start" hidden>
         <h1>New student</h1>
         <button id="look" type="button">
@@ -124,6 +128,7 @@
       <button id="close" aria-label="Close">×</button>
       <div id="content"></div>
     </dialog>
+    <dialog id="entry" aria-label="New student"><button id="backTV">Back to TV</button></dialog>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

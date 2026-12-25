@@ -1,0 +1,38 @@
+.airCabinet {display:flex;gap:2%;padding:2.5%;border:4px solid #271320;border-radius:22px;background:repeating-linear-gradient(175deg,#944925 0,#af6634 5px,#a35429 9px);box-shadow:inset 0 3px #f6be78,0 7px #150f23,0 16px 35px #10081775}
+.airScreen {flex:1;min-width:0;aspect-ratio:4/3;border:6px solid #201b26;border-radius:10% / 14%;overflow:hidden;position:relative;background:#211e35;box-shadow:0 0 0 2px #e29f60;display:grid;place-items:center}
+.airScreen canvas {position:absolute;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.airScreen:after {content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#12092915 0 1px,transparent 1px 4px);box-shadow:inset 0 0 28px #150d2bb0;border-radius:inherit}
+.airBadge {position:absolute;right:6%;bottom:6%;padding:2px 7px;background:#15122abf;color:white;font:bold clamp(11px,1.6vw,17px) monospace;letter-spacing:.08em;border-radius:4px}
+.airBadge.live {background:#b12a45}
+.airBars:not([hidden]) {position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,#eee 14%,#f7d854 14% 28%,#60dfdd 28% 42%,#7ccb61 42% 56%,#f585aa 56% 70%,#d8434f 70% 84%,#5551af 84%);color:white;text-shadow:2px 2px 3px black;font-size:20px}
+.airPanel {width:16%;min-width:54px;background:#32272c;border:2px solid #e9b471;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;color:#fbd295;font:italic bold clamp(12px,2vw,22px) Georgia}
+.airPanel button {position:relative;border:4px double #f8dba5;border-radius:50%;padding:0;width:80%;max-width:82px;aspect-ratio:1;background:radial-gradient(#53444b,#17141c);color:#fff2c5;box-shadow:0 4px 3px #111;font: bold 16px monospace}
+.airPanel button:after {content:'';position:absolute;inset:0;background:linear-gradient(#ffd68e,#ffd68e) center top/3px 19% no-repeat;transform:rotate(var(--turn,0deg));transition:transform .23s}
+.airPanel .airVolume {touch-action:none;user-select:none;cursor:ns-resize;font-size:12px;max-width:64px}
+.airPanel .airVolume:after {transition:transform .08s}
+.airPanel i {width:72%;height:24%;background:repeating-linear-gradient(#100d13 0 3px,#614b40 3px 6px)}
+.airInfo {margin-top:22px;color:#ffde91;text-align:center;font:bold clamp(14px,2vw,21px) monospace}
+.airInfo small {display:block;margin-top:6px;color:#d2c6eb;font-size:12px}
+@media(max-width:540px){#guestTV{margin-top:12vh}.airCabinet{flex-direction:column;gap:9px}.airScreen{flex:auto;width:100%}.airPanel{flex-direction:row;width:100%;height:60px}.airPanel i{height:65%;width:26%}.airPanel button{width:46px}.airPanel b{font-size:18px}}
+
+.adChoices {border:0;margin:10px 0;padding:0;min-width:0;font:600 15px/1.4 system-ui}
+.adChoices label,.adChoices summary {display:flex;align-items:center;gap:10px;padding:10px 5px;cursor:pointer;min-height:46px;border-bottom:1px solid #756799}
+.adChoices summary {display:list-item;color:#ffda86}
+.adChoices input {width:21px;height:21px;margin:0;accent-color:#76eed1}
+.adChoices small {display:block;color:#d4c9ef;padding:6px}
+.airAd:not([hidden]) {position:absolute;inset:0;z-index:2;background:repeating-conic-gradient(from 15deg,#ffd255 0deg 12deg,#ffbf5e 12deg 24deg);color:#321943;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;text-align:center;font:bold 15px/1.2 monospace}
+.airAd b {background:#402454;color:white;transform:rotate(-3deg);padding:4px 9px;font-size:17px}
+.airAd span {font-size:38px;animation:airPop .65s infinite alternate}
+.airAd em {color:#812451}
+.airAd:not([hidden]) {padding-bottom:48px;container-type:inline-size}
+#content .airAd button {position:absolute;right:12px;bottom:10px;display:flex;align-items:center;gap:9px;padding:6px 8px 6px 13px;margin:0;min-height:38px;border:1px solid #ffffff80;border-radius:20px;background:#20152bef;color:white;box-shadow:none;font:bold 14px system-ui}
+.airAd time {display:grid;place-items:center;width:22px;height:22px;border:2px solid #ffda77;border-radius:50%;font:bold 14px monospace;color:#fff0ba}
+@container (max-width:260px){.airAd b{font-size:13px}.airAd span{font-size:24px}.airAd div,.airAd em{font-size:12px}}
+@keyframes airPop {to{transform:scale(1.2) rotate(12deg)}}
+@media(prefers-reduced-motion:reduce){.airAd span{animation:none}}
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at top,#3d3551,#14121e 80%);color:#fff6d4;margin:0;font:15px system-ui;min-height:100vh}main{max-width:min(760px,94vh);margin:auto;padding:16px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:6px}header{font:12px monospace;letter-spacing:2px;color:#fac479;margin:2px 0 14px}header b{color:#86e0c4}button,select{background:#393349;color:#fff6db;border:1px solid #72637b;border-radius:10px;padding:9px 12px;font:bold 14px system-ui;cursor:pointer}button[aria-pressed=true],#pause{color:#231b2a;background:#ffcf76;border-color:#ffcf76}button:focus-visible{outline:3px solid white}.airPanel button{padding:0}.airScreen{container-type:inline-size}.airScreen canvas{object-fit:cover}#dialogue{position:absolute;left:6%;right:6%;top:7%;background:#fff3cf;color:#261c33;border:3px solid #302547;border-radius:12px;padding:2% 3%;font:600 clamp(13px,4.2cqw,24px)/1.18 system-ui;box-shadow:0 3px #241a3699}#dialogue:after{content:'';position:absolute;left:var(--tail,40%);bottom:-11px;border:6px solid transparent;border-top:7px solid #fff3cf}#speaker{display:block;color:#94374b;font:bold .8em monospace;margin-bottom:3px;text-transform:uppercase}#bug{position:absolute;left:6%;bottom:6%;background:#241b35dc;padding:4px 8px;border-radius:4px;font:bold clamp(10px,3.2cqw,16px) monospace}#slate:not([hidden]){position:absolute;inset:0;background:radial-gradient(#47344b,#16142c);display:grid;place-content:center;text-align:center;font:italic bold 9cqw Georgia;color:#ffda80}#slate small{font:3.5cqw monospace;color:#88e2c7;letter-spacing:.16em;margin:6px}.airBars{z-index:4}#panel{margin-top:23px}#caption{font:italic bold 22px Georgia}#elapsed{font:13px monospace;color:#ffc97a}.timeline{position:relative;display:flex;align-items:center;height:44px}
+#seek{width:100%;margin:0;accent-color:#ffcd77;cursor:pointer;height:100%}
+#breaks{position:absolute;inset:50% 8px auto;pointer-events:none}
+#breaks i{position:absolute;transform:translate(-50%,-50%);width:5px;height:13px;background:#ffe64e;border:1px solid #36203e;border-radius:2px;box-shadow:0 0 0 1px #ffdf6444}nav{justify-content:center;flex-wrap:wrap}#pause{min-width:83px}.tabs{margin:12px 0 8px}.tabs button{flex:1;font-size:13px}#original{border:0;background:none;color:#... [truncated]
+
+#guestTV{margin:0;width:100%}#episodeAds{cursor:pointer}#episodeAds input{width:18px;height:18px;vertical-align:middle}#episodeAds{font-size:14px;color:#fff3d6}

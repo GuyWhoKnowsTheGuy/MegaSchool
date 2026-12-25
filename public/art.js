@@ -264,7 +264,7 @@ function hallway(s,offset,top,width,height,open){
     const beside=(doors)=>doors.some(col=>Math.abs(col-i)<=1);
     const index=s.doors.indexOf(i);
     if(index>=0&&open(i,3,true))doorway(x,72,index);
-    else if(open(i,3)&&!beside(s.doors)&&i!==s.me.locker.x)bank(x,18,130+n);
+    else if(open(i,3)&&!beside(s.doors)&&i!==s.me.locker?.x)bank(x,18,130+n);
     if(open(i,22,true)&&south.includes(i))doorway(x,528,index);
     if(open(i,26))bank(x,648,720+n);
 
@@ -412,7 +412,7 @@ export function paint(canvas,s,now,target,partner,view){
     if (q.commuter!==undefined || q.teacher || (s.broadcast&&q.id?.startsWith?.('hall-')) || other || (q!==p&&Math.hypot(q.x-p.x,q.y-p.y)>=3.9) || x < offset || x >= offset+408/zoom) continue;
     let text =
         q === p
-          ? "YOU · " + modeLabel(q.mode).toUpperCase()
+          ? (s.onAir ? q.name : "YOU · " + modeLabel(q.mode).toUpperCase())
           : q.name + (q.mode === "NPC" ? "" : ` · ${modeLabel(q.mode)}`),
       width = text.length * 5 + 6,
       ax = Math.min(offset+408/zoom-2 - width / 2, Math.max(offset+width / 2 + 2, x));
@@ -429,6 +429,14 @@ export function paint(canvas,s,now,target,partner,view){
   c.drawImage(scene.canvas,(eyeX-336-offset)*zoom,(eyeY-336-top)*zoom,672*zoom,672*zoom);
   return lockerHits;
 }
+// Draw only synthetic episode scenes, never a live player snapshot.
+export const episodeArt={
+  bg(canvas,school,room){
+    c=canvas.getContext('2d');c.imageSmoothingEnabled=false;
+    r(0,0,408,240,ink);renderFloor(school,{room},0,0,408,240,floor,false);
+  },
+  actor(x,y,i,step,dir){kid(x,y,i,step,{x:dir})}
+};
 // Prologue: use the same palette and actors as the playable hall.
 export function stage(canvas, scene, speaker, t) {
   c = canvas.getContext("2d");

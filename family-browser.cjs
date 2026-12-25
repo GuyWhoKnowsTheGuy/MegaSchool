@@ -31,7 +31,7 @@ const { once } = require("node:events");
       p.on("pageerror", (e) => errors.push(e));
       p.setDefaultTimeout(4000);
       await p.goto(url);
-      await p.locator("#start").waitFor();
+      await p.locator(url.includes("#invite=") ? "#entry[open] #start" : "#jump").waitFor();
       return p;
     }
     const host = await open(origin);
