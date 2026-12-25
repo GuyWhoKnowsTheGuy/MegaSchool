@@ -1,4 +1,5 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
+import {schoolTick,schoolTime,personal,clockLabel,classmates} from './broadcast.mjs';
 import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
@@ -194,8 +195,8 @@ function eraSigns(info){
   if(info.era==='flip'){signs[8]='MEDIA';signs[15]='ANNUAL'}
   return signs;
 }
-function npcs(t,info) {
-  return students.map(([name, room, x, y, line, task, thanks], i) => ({
+function npcs(t,info,b) {
+  const base=students.map(([name, room, x, y, line, task, thanks], i) => ({
     name,
     id: name,
     room: name === "Maple" ? [0, 1, 2, 3, 4, 0][Math.floor(t / 8) % 6] : room,
@@ -208,9 +209,16 @@ function npcs(t,info) {
     mode: "NPC",
     look: (i + 2) % 4,
   }));
+  if(!b)return base;
+  return classmates(base,b,plan(info)).map(q=>{
+    if(q.teacher)return {...q,line:'Have a question? Put your hand up.',thanks:'Back to your seat, please.'};
+    if(q.line)return q;
+    return {...q,line:['Did you hear the bell?','See you at lunch!','I keep taking the long way to class.','Meet me at Cross Hall after school.'][q.look],thanks:'Thanks!'};
+  });
 }
 function record(p, t, type, text, why = "Your choice") {
-  p.log.unshift({ t, type, text, why, actor: p.mode, ...clock(t) });
+  const stamp=p.schoolNow;
+  p.log.unshift({t,type,text,why,actor:p.mode,...clock(t),...(stamp?{time:clockLabel(stamp.second),date:stamp.date,room:p.room,look:p.look}:{})});
   p.log.length = Math.min(100, p.log.length);
 }
 const near = (p, q) =>
@@ -238,6 +246,7 @@ function useLocker(p,a) {
 function meet(p, q, t, op, why) {
   check(near(p, q), "Walk closer first");
   if (op === "help") {
+    check(q.task,"No task available.");
     check(p.helped[q.id] !== clock(t).day, "Already helped today");
     p.helped[q.id] = clock(t).day;
     const box=belongings(p);
@@ -432,6 +441,95 @@ function evilleRegistration(tick, balance = 0) {
     acknowledged: false,
   };
 }
+
+// Routine paths use legal door crossings, the same obstacles as Live and no Auto grants.
+function toSeat(p,room,info){
+  const entrances=plan(info),queue=[{x:p.x,y:p.y,entryY:p.entryY,room:p.room,path:''}];
+  const seen=new Set();
+  for(const u of queue){
+    if(u.room===room && u.x===8 && u.y===6)return u.path;
+    const id=[u.room,u.x,u.y].join();if(seen.has(id))continue;seen.add(id);
+    for(const [i,dir] of steps.entries()){
+      const v={...u,path:u.path+i};move(v,...dir,entrances);
+      if(v.room && v.room!==room && v.room!==p.room)continue;
+      queue.push(v);
+    }
+  }
+  return '';
+}
+const steps=[[0,1],[1,0],[-1,0],[0,-1]];
+function keepTime(p,b){
+  Object.defineProperty(p,'schoolNow',{value:b,configurable:true});
+}
+function attend(p,b,info,t){
+  if(!b.open||p.inactive||p.graduated||p.account?.acknowledged===false)return false;
+  const {schedule,index}=personal(b,p.id),slot=schedule[index];
+  const stamp=b.day+':'+index, second=b.second;
+  let trip=p.routine,changed=false;
+  if(!trip||trip.stamp!==stamp){
+    const next=slot.type==='pass'?schedule[index+1]:slot;
+    const destination=slot.type==='arrival'||slot.type==='club'?0:next.room;
+    const path=destination?toSeat(p,destination,info):'';
+    trip=p.routine={stamp,path,destination,step:0,start:slot.start,override:false};changed=true;
+    if(slot.type==='club'||slot.type==='arrival'){
+      if(p.room)Object.assign(p,outside(p,plan(info)),{room:0,entryY:undefined});
+      rememberHall(p,info);
+      record(p,t,'Bell',slot.type==='club'?'Dismissal · Extracurricular time':'Arrival at school','School schedule');
+    }
+    if(p.morning?.length&&p.morning[0].day<b.day){
+      for(const item of p.morning)record(p,t,'Thought',item.text,'A thought crossed my mind');
+      p.morning=[];
+    }
+  }
+  if(trip.override||!trip.destination)return changed;
+  const limit=Math.min(trip.path.length,Math.floor((second-trip.start)*3));
+  while(trip.step<limit){travel(p,...steps[+trip.path[trip.step++]],info);changed=true}
+  if(p.room===slot.room && !trip.logged && trip.step===trip.path.length){
+    trip.logged=true;changed=true;record(p,t,'Attendance',`Arrived for ${slot.name} · ${slot.teacher}`,'Routine attendance');
+  }
+  return changed;
+}
+function control(p,a,broadcast,period,t,info){
+  const op=a.op;
+  const physical=['move','talk','help','wave','locker','ditch','attend','raiseHand'];
+  if(!broadcast.open)check(!physical.includes(op),'School is off the air.');
+  if(p.observing)check(!physical.includes(op),'Take control first.');
+  if(op==='observe'||op==='takeControl'){
+    check(broadcast.open);p.observing=op==='observe';
+    if(!p.observing)p.mode='Live';
+    if(p.routine){
+      if(p.observing && p.routine.destination && p.routine.override){
+        const trip=p.routine;
+        Object.assign(trip,{path:toSeat(p,trip.destination,info),step:0,start:broadcast.second,override:false});
+      }
+      else if(!p.observing)p.routine.override=true;
+    }
+    return true;
+  }
+  if(op==='thought'){
+    check(typeof a.text==='string' && a.text.trim() && a.text.length<=220,'Use 1–220 characters.');
+    const queue=p.morning??=[];check(queue.length<5,'Five thoughts are already queued.');
+    queue.push({text:a.text.trim(),day:broadcast.day});return true;
+  }
+  if(op==='mode')p.observing=false;
+  if(op==='move'&&p.routine)p.routine.override=true;
+  if(['ditch','attend','raiseHand'].includes(op)){
+    check(p.mode==='Live' && p.account?.acknowledged!==false && p.routine);
+    if(op==='attend'){
+      check(['class','lunch','pass'].includes(period.type));
+      const trip=p.routine;
+      Object.assign(trip,{path:toSeat(p,trip.destination,info),step:0,start:broadcast.second,override:false});
+    }else{
+      check(period.type==='class'&&period.room===p.room,'You need to be in class.');
+      if(op==='ditch'){
+        p.routine.override=true;Object.assign(p,outside(p,plan(info)),{room:0,entryY:undefined});rememberHall(p,info);
+        record(p,t,'Ditch',`Left ${period.name} early`,'Your choice');
+      }else record(p,t,'Class',`${period.teacher}: “Absolutely. It’s on the test.”`,'Asked about the test');
+    }
+    return true;
+  }
+  return false;
+}
 function command(w, key, a, now, root, info, account, extra, admission) {
   if (a.op === "enroll") {
     let invitedBy;
@@ -482,6 +580,9 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   check(p, "Invite needed");
   const t = w.tick;
   const identity=account || p;
+  const broadcast=w.broadcast?personal(w.broadcast,p.id):null;
+  const period=broadcast?.schedule[broadcast.index];
+  if(broadcast)keepTime(p,broadcast);
   if (!admission && a.op === 'enroll') syncBilling(identity, billingMonth(now), now);
   if (info && info.era==='paper') {
     check(a.op!=='familyText' || (a.thread!=='Family' && !p.room && p.x===p.locker.x && p.y===3),'Send individual letters at your locker.');
@@ -492,7 +593,8 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   rememberHall(p,info);
   household(p,Math.floor(t/48));
   let invitation, schools;
-  if (a.op==='advanceGrade'){
+  if (broadcast&&control(p,a,broadcast,period,t,info)){}
+  else if (a.op==='advanceGrade'){
     check(info);promote(info,p,t,check);
     record(p,t,'Yearbook',p.graduated?`Graduated · Class of ${info.start+4}`:`Started grade ${p.grade}`);
   } else if (['schools','nominateSchool','schoolVote'].includes(a.op)) schools=schoolBoard(root,identity,a);
@@ -512,6 +614,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   } else if (a.op === "ackRegistration") {
     check(p.account);
     p.account.acknowledged = true;
+    if(broadcast?.open&&!p.routine){attend(p,broadcast,info,t);p.routine.start=broadcast.second;}
   } else if (a.op === "answer" || a.op === "later") {
     check(!p.account || p.account.acknowledged, "Acknowledge registration first.");
     respond(p, a, now, check);
@@ -523,12 +626,12 @@ function command(w, key, a, now, root, info, account, extra, admission) {
     }
   } else if (["talk", "help"].includes(a.op)) {
     check(p.mode === "Live");
-    meet(
-      p,
-      npcs(t,info).find((q) => q.id === a.id),
-      t,
-      a.op,
-    );
+    let q=npcs(t,info,broadcast).find(q=>q.id===a.id);
+    // Recheck the previous server second for a moving peer, never trust a client coordinate.
+    if(a.op==='talk' && period?.type==='pass' && !near(p,q) && broadcast.second>period.start){
+      q=npcs(t,info,{...broadcast,second:broadcast.second-1}).find(q=>q.id===a.id);
+    }
+    meet(p,q,t,a.op);
   } else if (a.op === "soul") {
     const soul = validateSoul(a.soul);
     if (soul.goal !== p.soul.goal) p.progress = 0;
@@ -558,7 +661,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   if (info && a.op==='help')p.termHelp=true;
   w.online.set(p.id, now);
-  const { auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, billing, ...me } = p;
+  const { routine, auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, billing, ...me } = p;
   // Older saves can still contain the retired Auto style. Never offer it as an instruction.
   me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
   if (!p.account || p.account.acknowledged) {
@@ -583,8 +686,9 @@ function command(w, key, a, now, root, info, account, extra, admission) {
       choices,
       periods,
       ...clock(t),
+      ...(broadcast?{broadcast:{...broadcast,manual:!!routine?.override,walking:!!routine&&!routine.override&&routine.step<routine.path.length},time:clockLabel(broadcast.second),period:period?.name??'Off the air'}:{}),
       tick: t,
-      students: npcs(t,info),
+      students: npcs(t,info,broadcast),
       people: w.players
         .filter((q) => q !== p && !q.inactive)
         .map((q) =>
@@ -616,7 +720,7 @@ function bindSouls(root,avatar,account,info,day){
     delete box.items['Eville pennant'];box.items['School pennant']='shelf';
   }
 }
-export function open(path, invite, start = Date.now(), planner = decide, founders={}) {
+export function open(path, invite, start = Date.now(), planner = decide, founders={}, realtime=false) {
   const presence = new Map();
   const db = new DatabaseSync(path);
   db.exec(
@@ -630,20 +734,27 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
   if (!load())
     save.run(JSON.stringify({ ...society(), start, tick: 0, players: [] }));
   function sync(root,w,info,now,accounts,privateId){
-    const target=Math.max(w.tick,Math.floor((now-w.start)/10000));
+    const broadcast=realtime?schoolTime(now):null;
+    const init=!!broadcast&&!w.broadcastAnchor;
+    if(broadcast)Object.defineProperty(w,'broadcast',{value:broadcast});
+    const target=broadcast?schoolTick(w,broadcast):Math.max(w.tick,Math.floor((now-w.start)/10000));
     const id=privateId??info?.id??'Eville';
     if(!presence.has(id))presence.set(id,new Map());
     const online=presence.get(id);
-    const changed = w.tick !== target || !w.fund?.silver || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
+    let changed = init || w.tick !== target || !w.fund?.silver || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
     const day=Math.floor(target/48);
     for(const player of w.players){
       if(player.inactive)continue;
+      if(broadcast){
+        keepTime(player,broadcast);
+        if(attend(player,broadcast,info,target))changed=true;
+      }
       if(info)bindSouls(root,player,accounts.get(player.auth),info,day);
       advanceHome(household(player,day),day);
       if(!player.account || player.account.acknowledged)advancePhone(player.household,target);
     }
     for (const p of w.players)
-      if (p.mode === "AI") {
+      if (p.mode === "AI" && !p.inactive && (!broadcast || (broadcast.open&& !p.routine?.destination))) {
         if (target - w.tick > 96)
           record(
             p,
@@ -662,8 +773,53 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     Object.defineProperty(w, "invite", { value: invite });
     return changed;
   }
+  // Disposable rehearsals have no reference to persistent players or write path.
+  const rehearsals=new Map();
+  function practice(w,key,a,now,admission){
+    const owner=hash(key),original=w.players.find(p=>p.auth===owner);
+    check(original&&original.account?.acknowledged&&!original.inactive,'Invite needed');
+    for(const [id,entry] of rehearsals)if(entry.until<=now)rehearsals.delete(id);
+    if(a.op==='rehearse'){
+      check(!schoolTime(now).open,'School is already open.');
+      const student=structuredClone(original);
+      Object.assign(student,{...crossing,room:0,mode:'Live',observing:false});
+      delete student.routine;delete student.last;delete student.morning;
+      const copy={...society(),tick:w.tick,players:[student]};
+      settle(copy,Math.floor(w.tick/48),record);advance(copy,w.tick);
+      if(rehearsals.size>=50)rehearsals.delete(rehearsals.keys().next().value);
+      rehearsals.set(owner,{copy,start:now,second:495*60,until:now+1800000});
+    }
+    const entry=rehearsals.get(owner);
+    check(entry,'Practice ended. Reload to return to school.');
+    check(!a.op||['rehearse','nextBell','move','locker','help','talk','raiseHand','ditch','attend','observe','takeControl'].includes(a.op),'Unavailable in practice.');
+    const {copy}=entry,student=copy.players[0];
+    let second=entry.second+Math.max(0,Math.floor((now-entry.start)/1000));
+    const b={...schoolTime(now),open:true,practice:true,second:Math.min(61199,second)};
+    if(a.op==='nextBell'||second>=61200){
+      const {index,schedule}=personal(b,student.id);
+      const next=schedule[index+1];
+      entry.second=b.second=next?.start??495*60;entry.start=now;
+      if(!next)Object.assign(student,{...crossing,room:0});
+    }
+    const sandbox={...copy,online:new Map(),broadcast:b};
+    keepTime(student,b);
+    attend(student,b,null,copy.tick);
+    if(a.op==='rehearse')student.routine.override=true;
+    const moment=personal(b,student.id);
+    if(a.op==='nextBell'&&moment.schedule[moment.index].type==='class'){
+      // A practice jump includes walking the missed route, not a saved teleport.
+      student.routine.start-=120;
+      attend(student,b,null,copy.tick);
+    }
+    return command(sandbox,key,['rehearse','nextBell'].includes(a.op)?{}:a,now,sandbox,null,student,null,admission);
+  }
   function act(key,a,now=Date.now()){
     const root=load(),accounts=new Map(root.players.map(p=>[p.auth,p]));
+    if(realtime && a && (a.practice||a.op==='rehearse'||a.op==='leavePractice')){
+      check(!a.realm||a.realm==='Eville');
+      if(a.op!=='leavePractice')return practice(root,key,a,now);
+      rehearsals.delete(hash(key));a={};
+    }
     let changed=sync(root,root,null,now,accounts);
     const current = billingMonth(now);
     for (const player of root.players) {
@@ -707,6 +863,13 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     tick:s=>sync(s.world,s.world,null,Date.now(),null,s.id),
     play(s,key,a,member){
       const w=s.world, now=Date.now();
+      if(realtime&&(a.practice||a.op==='rehearse'||a.op==='leavePractice')){
+        if(a.op!=='leavePractice'){
+          const {state}=practice(w,key,a,now,member);
+          return {state:{...state,privateSchool:s.name},changed:false};
+        }
+        rehearsals.delete(hash(key));a={};
+      }
       const changed=sync(w,w,null,now,null,s.id);
       const first=!member.playerId;
       if(first)check(!a.op);
@@ -745,6 +908,9 @@ const files = {
   "/halls.js": "halls.js",
   "/fed.js":"fed.js", "/lease.js":"lease.js", "/silver.js":"silver.js",
   "/app.js": "app.js",
+  "/traffic.js": "traffic.js",
+  "/broadcast.js": "broadcast.js",
+  "/station.js": "station.js",
   "/campus.js": "campus.js",
   "/qrcode.js": "qrcode.js",
   "/rcv/20.png": "rcv/20.png",
@@ -804,7 +970,7 @@ if (import.meta.main) {
   const invite = process.env.SCHOOL_INVITE || random().slice(0, 12),
     port = Number(process.env.PORT || 4173);
   const founders=JSON.parse(process.env.SCHOOL_FOUNDERS || '{}');
-  const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite, Date.now(), decide, founders);
+  const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite, Date.now(), decide, founders, !!publicHost || process.env.SCHOOL_REALTIME!=='0');
   const updateMarket=()=>g.quotes.refresh().catch(()=>console.warn('Silver cache unavailable'));
   updateMarket();setInterval(updateMarket,60000).unref();
   setInterval(() => {
@@ -829,6 +995,11 @@ if (import.meta.main) {
       const route=/^\/p\/([a-f0-9]{48})\/(access|play|game)?$/.exec(req.url);
       if(route)res.setHeader('Referrer-Policy','no-referrer');
       if (req.url.startsWith('/admin/') && !Object.hasOwn(files,req.url)) return await g.admin(req, res);
+      if(req.method==='GET' && req.url==='/school-clock.json'){
+        const {date,second,open,next,zone}=schoolTime(Date.now());
+        res.setHeader('Content-Type','application/json');
+        return res.end(JSON.stringify({date,second,open,next,zone}));
+      }
       if(req.method==='GET' && req.url==='/silver.json'){
         res.setHeader('Content-Type','application/json');
         return res.end(JSON.stringify(g.quotes.read()));

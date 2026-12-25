@@ -86,7 +86,21 @@
           <span>Balance <span id="balance"></span></span>
           <span id="deadline"></span>
         </div>
+        <div id="broadcast" hidden>
+          <div id="bellBar">
+            <button id="bellNow"></button><button id="observe"></button>
+          </div>
+          <div id="schoolActions"></div>
+          <div id="offAir" hidden>
+            <div class="colorBars"></div><h2>OFF THE AIR</h2><p id="resumeAt"></p>
+            <button id="replayDay" class="gold">Replay my day</button>
+            <button id="practice">Practice passing period</button>
+            <small>Practice uses a temporary copy. No changes will be saved.</small>
+          </div>
+          <div id="station" hidden><canvas id="signal"></canvas><button id="skipStation">Skip broadcast</button></div>
+        </div>
         <div id="world">
+          <div id="lecture" hidden></div>
           <canvas id="map" width="408" height="312"></canvas>
           <button id="recenter" hidden>◎ Recenter</button>
         </div>

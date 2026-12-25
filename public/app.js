@@ -1,3 +1,4 @@
+import {broadcastUI} from './broadcast.js';
 import {fed,oldMoney} from './fed.js';
 import {showSilver} from './silver.js';
 // AGPL-3.0-only
@@ -99,18 +100,21 @@ function changeWorld(destination){
   });
 }
 window.addEventListener('hashchange',()=>{if(!stopPilot && !dialog.open)campus.inspect()});
+const broadcast=broadcastUI({state:()=>s,send,stop,handset,btn,el,dialog,closeConversation:endConversation});
 let queue = Promise.resolve();
 function send(op, args = {}, done) {
+  const practice=!!s?.broadcast?.practice;
   busy++;
   queue = queue
     .then(async () => {
       const res = await fetch(privateGame?"play":"/play", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ op, ...args, realm }),
+        body: JSON.stringify({ op, ...args, realm, practice }),
       });
       if (!res.ok) {
         const message = await res.text();
+        if(practice && message.startsWith('Practice ended')){location.reload();return}
         if(privateGame && res.status===403 && (!op || message==='Not permitted')){location.replace('./');return}
         if (!s && realm!=='Eville') {
           sessionStorage.removeItem('school-universe');location.reload();return;
@@ -132,7 +136,10 @@ function send(op, args = {}, done) {
       const initial = !s;
       const received=await res.json();
       if(op==='enterRealm'){done();return;}
+      const wasPractice=s?.broadcast?.practice;
       s = received;
+      if(wasPractice&&!s.broadcast?.practice&&!privateGame)$('share-game').hidden=false;
+      if(s.me.observing)s.me.mode='Observe';
       if (initial) dropReferral();
       $("start").hidden = true;
       $("play").hidden = false;
@@ -148,7 +155,7 @@ function send(op, args = {}, done) {
       render();
       if (done) done();
       if (initial) welcome();
-      if (!op && s.me.reflection?.due && (!s.me.reflection.firstPrompt || explored >= 60000) &&
+      if (!op && !s.broadcast?.practice && s.me.reflection?.due && (!s.me.reflection.firstPrompt || explored >= 60000) &&
           mapVisible() && !held && !target && !gesture && busy === 1) askQuestion(false);
     })
     .catch((e) => { stop(); error(e.message); })
@@ -251,6 +258,11 @@ function goLive() {
 }
 $("status").onclick = () => {
   handset(modeLabel(s.me.mode),"app");
+  if(s.me.observing){
+    el('p','Watch your avatar without taking control. This never turns on discretionary Auto.');
+    btn('Take control',()=>send('takeControl',{},()=>dialog.close()));return;
+  }
+  if(s.broadcast?.practice){el('p','This is a temporary copy. Nothing you do here changes your account.');return;}
   if (s.me.mode === "Live") {
     el("p", "You control your character. Switch to Auto to let your character act for you.");
     btn("Configure Auto", profile);
@@ -418,11 +430,12 @@ function board() {
   if ([3,13,16,17].includes(s.me.room)) return clubs();
   if (s.me.room===19) return market();
   if (s.me.room===20) return coop();
+  if(s.broadcast)return broadcast.schedule();
   show('Bell schedule');
   s.periods.forEach((p, i) => el('article', `${8 + i}:00 · ${p}`));
 }
 function actions() {
-  if (s.me.mode !== 'Live') return [];
+  if (s.me.mode !== 'Live'||s.broadcast?.open===false) return [];
   const {room,x,y} = s.me;
   const list = nearby().map(q => [greeting(q), () => talk(q)]);
   if(atLocker())list.push(['Open locker #'+s.me.locker.number,openLocker]);
@@ -469,7 +482,7 @@ function render() {
   const options=actions();
   $('talk').hidden = !options.length;
   $('talk').textContent = options.length>1 ? `Nearby (${options.length})` : options[0]?.[0] ?? '';
-  $("clock").textContent = `Day ${s.day} · ${s.time} · ${s.period}`;
+  if(!s.broadcast)$("clock").textContent = `Day ${s.day} · ${s.time} · ${s.period}`;
   $("username").textContent = p.name;
   $("grade").textContent = gradeLabel(p.grade);
   $("status").textContent = modeLabel(p.mode);
@@ -479,6 +492,7 @@ function render() {
     p.mode === "AI"
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
       : p.room ? 'Tap board · Exit ↓ HALL' : 'Drag to look · Tap to walk · Hold your avatar, then drag to steer';
+  broadcast.receive();
 }
 function endConversation() {
   if (!conversation) return;
@@ -497,7 +511,7 @@ function converse(q, saved = false) {
   const answers = $("answers");
   answers.hidden = false;
   if (saved) el("small", "Saved in your private notebook.", answers);
-  if (!done) {
+  if (!done && q.task) {
     const help = btn("Help " + q.name, () => {
       help.disabled = true;
       send("help", {id:q.id}, () => {
@@ -526,6 +540,7 @@ function revealTurn(now) {
 function updatePartner() {
   if (!conversation) return;
   const q = nearby().find(person => person.id === conversation.id);
+  if(!q && conversation.partner.commuter!==undefined && s.broadcast?.schedule[s.broadcast.index]?.type==='pass' && performance.now()-conversation.start<9000)return;
   if (!q || s.me.mode !== "Live") return endConversation();
   conversation.partner = q;
   const map = $("map"), scale = map.clientWidth/map.width*view.zoom;
@@ -714,7 +729,7 @@ const keys = {
   ArrowRight: [1, 0],
 };
 function step(k) {
-  if (!s || dialog.open || s.me.mode !== "Live" || !Object.hasOwn(keys, k))
+  if (!s || s.broadcast?.open===false || dialog.open || s.me.mode !== "Live" || !Object.hasOwn(keys, k))
     return;
   const [dx, dy] = keys[k];
   last = performance.now();
@@ -730,7 +745,7 @@ window.onkeydown = (e) => {
     }
     return;
   }
-  if (!s || dialog.open || e.repeat || s.me.mode !== "Live") return;
+  if (!s || s.broadcast?.open===false || dialog.open || e.repeat || s.me.mode !== "Live") return;
   const k =
     { w: "ArrowUp", a: "ArrowLeft", s: "ArrowDown", d: "ArrowRight" }[e.key] ||
     e.key;
@@ -799,7 +814,7 @@ function walk() {
 // Never charge a suspended tab's entire frame gap to exploration.
 let explored = 0, lastMapFrame;
 function mapVisible() {
-  return s?.me.mode === 'Live' && !document.hidden && !dialog.open && !conversation && !$('play').hidden;
+  return s?.me.mode === 'Live' && s.broadcast?.open!==false && !document.hidden && !dialog.open && !conversation && !$('play').hidden;
 }
 // The camera and the student's eyes are independent while looking around.
 const view={zoom:1,tracking:true,left:0,top:0};
@@ -827,19 +842,23 @@ function frame(t) {
     lastMapFrame = t;
   } else lastMapFrame = undefined;
   if (s) {
+    broadcast.frame(t);
     if (held && !busy && t - last > 150) step(held);
     if (target && !busy && t - last > 115) walk();
     revealTurn(t);
     follow(s.me);
-    if(!dialog.open&&!$('play').hidden)view.lockerHits=paint($("map"), s, t, target, conversation?.partner, view);
+    if(!dialog.open&&!$('play').hidden&&s.broadcast?.open!==false)view.lockerHits=paint($("map"), s, t, target, conversation?.partner, view);
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 send();
-setInterval(() => {
-  if (s && !busy && !held && !target) send();
-}, 1500);
+let nextPoll=0;
+setInterval(()=>{
+  if(!s||document.hidden||busy||held||target||performance.now()<nextPoll)return;
+  nextPoll=performance.now()+(s.broadcast?.walking?300:1500);send();
+},150);
+document.addEventListener('visibilitychange',()=>{if(s&&!document.hidden&&!busy)send()});
 if (!privateGame && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 const money = (cents) => fed(cents / 100);
 // Touch retains native momentum. Capture a mouse only after a deliberate
@@ -1265,12 +1284,19 @@ function phone(){
     el('div',name,icon);
     if(notify) art.className='badge';
   }
+  if(s.broadcast?.practice){
+    app('Schedule','#c7b4ff','M4 7H28V27H4ZM4 13H28M10 4V10M22 4V10',broadcast.schedule);
+    app('Maps','#a6ec87','M3 7L12 4L21 7L29 4V25L21 28L12 25L3 28ZM12 4V25M21 7V28',()=>directory());
+    app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack);
+    el('p','Practice only · Your full phone is available outside practice.');return;
+  }
   app('Money','#73e3bf','M16 28V16Q4 17 4 6Q16 6 16 16Q16 3 28 3Q28 16 16 16M7 28H25M6 23H26',()=>coop(),b?.sales&&!b.buyer);
   app('Clubs','#ffac73','M11 16a5 5 0 1 0 0-10a5 5 0 1 0 0 10M3 27v-3q8-10 16 0v3ZM20 7q9 4 1 9M23 20q6 2 6 7h-5',clubs,s.me.pending);
   app('Notebook','#ffdc79','M7 4H26V28H7ZM12 4V28M4 10H9M4 16H9M4 22H9M16 11H22M16 16H20',journal);
   app('Soul','#ff90ae','M16 27L5 16C-3 5 12 0 16 10C20 0 35 5 27 16ZM12 16H20M16 12V20',showSoul);
   app('Auto','#8fcaff','M4 11H28V26H4ZM16 11V5M14 5H18M10 17V19M22 17V19M13 22H19',()=>$('status').click());
   app('Schedule','#c7b4ff','M4 7H28V27H4ZM4 13H28M10 4V10M22 4V10M10 18H12M16 18H18M22 18H23M10 22H12M16 22H18',()=>{
+    if(s.broadcast)return broadcast.schedule();
     handset('Schedule','app');
     s.periods.forEach((p,i)=>el('article',`${8+i}:00 · ${p}${p===s.period?'  ◀':''}`));
   });
@@ -1278,6 +1304,10 @@ function phone(){
   app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
   app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
   grid.lastElementChild.firstElementChild.id='family-app';
+  if(s.broadcast){
+    app('Calendar','#f7ac87','M4 7H28V27H4ZM4 13H28M10 4V10M22 4V10M12 20L15 23L21 17',broadcast.calendar);
+    app('Replay','#83ebec','M9 10H3V4M4 10A12 12 0 1 1 5 23M13 11L22 16L13 21Z',broadcast.replay);
+  }
   if(s.guardian)app('My Children','#b9f9e5','M16 27L5 16C-3 5 12 0 16 10C20 0 35 5 27 16ZM12 16H20',()=>location.assign('./#children'));
   if(!privateGame)app('Schoolverse','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
   if(!privateGame)app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
@@ -1598,6 +1628,7 @@ function election(club, rank = []) {
       "small",
       b.close === null
         ? "First ballot locks nominations. Voting lasts up to 60 seconds or until day end."
+        : s.broadcast ? `${b.count} ballots · ${b.close-s.tick} school ticks left (48 per school day)`
         : `${b.count} ballots · up to ${(b.close - s.tick) * 10}s left`,
     );
     if (b.voted) el("h3", "Ballot received");

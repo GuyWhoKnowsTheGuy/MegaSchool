@@ -409,7 +409,7 @@ export function paint(canvas,s,now,target,partner,view){
       walking ? Math.round(Math.sin(now / 48)) : 0,
       other && {x: other.x - q.x || (other.y === q.y ? (q === p ? -1 : 1) : 0), y: other.y - q.y},
     );
-    if (other || (q!==p&&Math.hypot(q.x-p.x,q.y-p.y)>=3.9) || x < offset || x >= offset+408/zoom) continue;
+    if (q.commuter!==undefined || q.teacher || (s.broadcast&&q.id?.startsWith?.('hall-')) || other || (q!==p&&Math.hypot(q.x-p.x,q.y-p.y)>=3.9) || x < offset || x >= offset+408/zoom) continue;
     let text =
         q === p
           ? "YOU · " + modeLabel(q.mode).toUpperCase()

@@ -6,7 +6,7 @@ const names=['Bell Family Academy','Test Private School 1'];
 const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 export const reservedSchool=name=>names.some(n=>normalize(n)===normalize(name));
 const day = 86400000;
-const allowed = new Set(['ackRegistration','move','locker','talk','help','wave','dismiss','mode','soul','answer','later',
+const allowed = new Set(['observe','takeControl','ditch','attend','raiseHand','thought','rehearse','nextBell','leavePractice','ackRegistration','move','locker','talk','help','wave','dismiss','mode','soul','answer','later',
   'familyText','familyCall','familyPick','familyEnd','familySpeak','familyRead','parentAnswer','askFee',
   'optIn','optOut','pitch','sell','offer','hire','work','buy','allocation','listStall','create','join','leave','project','stand','vote']);
 
