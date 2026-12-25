@@ -719,6 +719,18 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
   return { act, schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary), close: () => db.close() };
 }
 const files = {
+  "/tv": "tv/index.html",
+  "/tv/day": "tv/day.html",
+  "/tv/day/": "tv/day.html",
+  "/tv/day.css": "tv/day.css",
+  "/tv/day.js": "tv/day.js",
+  "/tv/private": "tv/private.html",
+  "/tv/style.css": "tv/style.css",
+  "/tv/sample.js": "tv/sample.js",
+  "/tv/personal.js": "tv/personal.js",
+  "/tv/player.js": "tv/player.js",
+  "/tv/": "tv/index.html",
+  "/tv/private/": "tv/private.html",
   "/admin": "admin.html",
   "/admin/": "admin.html",
   "/admin/worker.js": "admin-worker.js",

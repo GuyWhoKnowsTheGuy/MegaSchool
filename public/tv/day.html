@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>MegaSchool · Channel 06 — The Broadcast Day</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <link rel="stylesheet" href="/tv/day.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong><i>★</i> MEGA <b>SCHOOL</b></strong>
+        <div id="controls" class="flex">
+          <button id="sound" data-a="sound">Anthem: On</button
+          ><button data-a="replay" id="reel">▶ Replay</button>
+        </div>
+      </header>
+      <div class="row" id="top">
+        <div>
+          <div class="eyebrow" id="date"></div>
+          <h1 id="place"></h1>
+        </div>
+        <div id="clock"></div>
+      </div>
+      <div id="stage" class="tv">
+        <canvas
+          id="screen"
+          width="408"
+          height="240"
+          aria-label="Eville Middle School broadcast"
+        ></canvas>
+        <div id="bug"></div>
+        <div id="bell" hidden></div>
+        <div id="off" class="offtitle" hidden></div>
+      </div>
+      <div id="progress"><i></i></div>
+      <div id="deck"></div>
+      <nav id="nav" hidden>
+        <button data-a="map">Map</button><button class="gold" id="act"></button
+        ><button data-a="phone">Phone</button>
+      </nav>
+      <div id="advance" class="flex" hidden>
+        <button data-a="mode" id="mode"></button
+        ><button data-a="next" class="mint">Next bell ▸</button>
+      </div>
+      <details id="tools">
+        <summary>
+          Studio controls <span id="rate">Standalone prototype</span>
+        </summary>
+        <div class="flex">
+          <button data-a="pause" id="pause">Pause</button
+          ><button data-a="speed1">1× real time</button
+          ><button data-a="speed60">60×</button
+          ><button data-a="speed600">600×</button>
+        </div>
+        <div class="flex">
+          <button data-a="plus">+5 min</button
+          ><button data-a="class">Next class</button
+          ><button data-a="pass">Passing period</button
+          ><button data-a="lunch">Lunch</button>
+        </div>
+        <div class="flex">
+          <button data-a="dismiss">Dismissal</button
+          ><button data-a="end">Sign-off</button
+          ><button data-a="tomorrow">Next school day</button>
+        </div>
+        <div class="flex">
+          <label
+            >Opening day<input
+              type="date"
+              id="opening"
+              value="2026-09-08" /></label
+          ><label
+            >School time zone<select id="zone">
+              <option>America/Chicago</option>
+              <option>America/New_York</option>
+              <option>America/Denver</option>
+              <option>America/Los_Angeles</option>
+              <option>Europe/London</option>
+              <option>Asia/Tokyo</option>
+            </select></label
+          >
+        </div>
+        <div class="flex">
+          <button data-a="restart">Restart at opening</button
+          ><button data-a="wall">Sync to school time now</button>
+        </div>
+        <small
+          >Fictional semester · Session only. Restart or sync clears the sample
+          timeline. 1× follows elapsed real time. School is closed on weekends
+          and sample holidays. Sign-on and sign-off play at normal speed.</small
+        >
+      </details>
+      <footer><a href="/tv">MegaSchool TV</a> · <a href="/tv/private">Replay demo</a><br />
+        Channel 06 · Standalone demo ·
+        <a
+          href="https://github.com/GuyWhoKnowsTheGuy/MegaSchool/tree/2864f97e8ca5d02cd616d819d0e19cbbfb6dab91"
+          target="_blank"
+          rel="noopener"
+          >AGPL source</a
+        >
+        · Version: 2864f97
+      </footer>
+    </main>
+    <dialog>
+      <div class="phoneTop">
+        <button data-a="phone" aria-label="Phone home">‹</button
+        ><i></i>EVILLE<button data-a="close" aria-label="Close">×</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="notice" hidden></div>
+    <script src="/tv/day.js"></script>
+  </body>
+</html>
