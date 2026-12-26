@@ -134,6 +134,7 @@ function send(op, args = {}, done) {
             tune($('guestStation'));
             if(referral) entry.showModal();
           }
+          broadcast.unmount();
           $("play").hidden = true;
           closeDialog();
           endConversation();
@@ -235,7 +236,7 @@ function welcome() {
   if (campus.inspect())return;
   if (nominated)return openNomination();
   if (location.hash === "#phone") return phone();
-  if (s.me.mode === "AI") journal();
+  if (!s.broadcast && s.me.mode === "AI") journal();
 }
 const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
 function gradeLabel(n) {

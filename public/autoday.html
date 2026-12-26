@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MegaSchool • Auto Day</title><link rel="stylesheet" href="/episode.css"><link rel="stylesheet" href="/autoday.css"><main id="content"><header><b>MS-TV • EVILLE</b> <select id="day" aria-label="School day"><option value="0">Monday · Day 1</option><option value="1">Tuesday · Day 2</option><option value="2">Wednesday · Day 3</option><option value="3">Thursday · Day 4</option><option value="4">Friday · Day 5</option></select></header>
+<nav id="weeks" aria-label="Compare school weeks" hidden>
+  <button id="trial">Tau available</button><button id="traditional">Traditional</button>
+</nav>
+<details id="phone" hidden>
+  <summary>Phone → Tau <span id="phoneTag">Fictional trial</span></summary>
+  <div class="screen">
+    <strong id="snapshot"></strong>
+    <p>5 PM snapshot, not the playback time. No real Tau connection.</p>
+    <dl>
+      <dt>Joined <b id="joined"></b></dt><dd>Joined Eville’s sixth-grade community on the phone.</dd>
+      <dt>Verified <b id="verified"></b></dt><dd>One friend confirms your identity in person. This is a simplified lab rule, not actual Tau policy.</dd>
+      <dt>Tau Social <b id="attended"></b></dt><dd>Days checked in with someone at the after-school table in the commons this week. An RSVP alone doesn’t count.</dd>
+    </dl>
+    <p id="permission">Test only: rerun the week and let your avatar choose whether to join, ask for or give verification, RSVP, attend or organize. Existing activity limits still apply. No voting or ratings. Turn off to restore the original trial. Nothing is granted or saved beyond this page.</p>
+    <button id="tauAuto" aria-pressed="false" aria-describedby="permission">Tau Auto · Off</button>
+    <div id="feedback" role="status"></div>
+  </div>
+</details>
+<section id="guestTV"><div class="airCabinet"><div class="airScreen"><canvas width="408" height="306"></canvas><div id="dialogue"><b id="speaker"></b><span id="words"></span></div><div id="thought" aria-label="My thought" hidden></div><div id="bug"></div><div id="slate" hidden></div><span class="airBadge">RE-RUN</span><div class="airBars">Simulating school…</div><div class="airAd" hidden></div></div><div class="airPanel"><b>MS TV</b><button id="dial" aria-label="Change channel">01</button><button class="airVolume" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" title="Volume · tap or drag">VOL</button><i></i></div></div></section>
+<section id="panel" hidden>
+<details id="mind" hidden><summary>My thoughts · <span id="count"></span></summary>
+<p>Private · Simulated, not spoken. Pick a thought to pause there in Full Day.</p><div id="moments"></div></details><div class="line"><span id="caption"></span><span id="elapsed"></span></div><div class="timeline"><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Playback position"><div id="breaks" hidden aria-hidden="true"></div></div><nav><button id="back">−10s</button><button id="pause">Pause</button><button id="next">+10s</button><select id="rate" aria-label="Playback speed"></select></nav><nav class="tabs"><button id="episode">My Episode</button><button id="full">Full Day</button></nav><nav id="jumps"><button id="prevEvent">Previous event</button><select id="bell" aria-label="Jump to bell"></select><button id="nextEvent">Next event</button></nav><div class="line"><button id="original">View original event</button><span id="note"></span></div></section><footer><label id="episodeAds"><input type="checkbox" id="ads"> AdMe - Show Episode Ads</label><p id="context"></p><details><summary>About this simulation</summary><p id="about"></p><p>Full Day keeps the quiet periods. The editor selects moments from that same day. Conversations use a limited set of responses. Dial channels show separate student perspectives in this test only.</p></details></footer></main><script type="module" src="/autoday.js"></script></html>

@@ -620,7 +620,19 @@ dialog[data-handset=fullMap]{width:100vw;height:100dvh;max-height:100dvh;max-wid
 #lecture{position:absolute;z-index:1;left:50%;top:11%;transform:translateX(-50%);background:#fff2cc;color:#241c42;border:2px solid #261d45;border-radius:10px;pointer-events:none;font:bold clamp(11px,3vw,18px) monospace;padding:6px 10px;white-space:nowrap}
 #lecture:after{content:'';position:absolute;bottom:-7px;left:45%;border:7px solid transparent;border-top-color:#fff2cc;border-bottom:none}
 #play.closedSchool :is(#world,#hint,#mapShortcut,#talk,#location,#answers){display:none}
-#offAir{padding:25px 10px;background:#100f20;border-radius:10px;text-align:center;margin:10px 0}
+#personalTV{display:block;width:min(100%,680px);margin:auto;font:15px/1.4 system-ui}
+#offAir #resumeAt{font-size:13px;color:#ffdc88;margin:10px 0}
+main:has(#play.closedSchool:not([hidden])) footer{position:static}
+#play.closedSchool:not([hidden]){display:flex;flex-direction:column}
+#play.closedSchool #broadcast{display:flex;flex-direction:column}
+#play.closedSchool #offAir{order:-1;margin-top:4px}
+#play.closedSchool #account{order:2}
+#play.closedSchool #tools{order:-1;margin:0;display:flex;justify-content:space-between}
+#play.closedSchool>.line:has(#location){display:none}
+#play.closedSchool #tools #bag{flex:none}
+#play.closedSchool #tools #who{margin:0;justify-content:flex-start;gap:4px}
+#play.closedSchool #who button{font-size:12px;padding:4px 6px}
+#offAir{padding:10px 6px;background:#100f20;border-radius:10px;text-align:center;margin:10px 0}
 #offAir button{margin:4px}#offAir small{display:block;margin:10px auto;color:#d4cfea}
 .colorBars{margin:8px auto;height:9px;width:70%;background:linear-gradient(90deg,#fff 14%,#ffd264 14% 28%,#71eaf3 28% 42%,#62d098 42% 56%,#ec7dcb 56% 70%,#f65f76 70% 84%,#5b70de 84%)}
 #station:not([hidden]){position:fixed;inset:0;background:#100f20;display:grid;place-content:center;justify-items:center;gap:16px;z-index:20}#signal{width:min(96vw,740px,120vh);image-rendering:pixelated}

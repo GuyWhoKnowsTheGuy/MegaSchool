@@ -431,6 +431,13 @@ export function paint(canvas,s,now,target,partner,view){
 }
 // Draw only synthetic episode scenes, never a live player snapshot.
 export const episodeArt={
+  perspective(canvas,school,p,left,top){
+    c=canvas.getContext('2d');c.imageSmoothingEnabled=false;
+    r(0,0,canvas.width,canvas.height,ink);
+    c.save();c.translate(-left,-top);
+    renderFloor(school,p,left,top,canvas.width,canvas.height,(x,y)=>canSee(p,x,y,13),false);
+    c.restore();
+  },
   bg(canvas,school,room){
     c=canvas.getContext('2d');c.imageSmoothingEnabled=false;
     r(0,0,408,240,ink);renderFloor(school,{room},0,0,408,240,floor,false);

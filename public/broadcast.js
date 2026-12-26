@@ -2,6 +2,7 @@
 import { commuterPosition } from "./traffic.js";
 import { identify, enableAnthem } from "./station.js";
 import { portrait } from "./art.js";
+import { mountPersonalTV } from "./personal-tv.js";
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, "0");
 function time(t, detail = false) {
@@ -188,10 +189,17 @@ export function broadcastUI({
       for (const item of state().me.morning ?? []) el("article", item.text);
     }
   }
+  let receiver;
+  function unmount(){
+    receiver?.dispose();
+    receiver=null;
+  }
   function receive() {
     const s = state(),
       data = b();
-    if (!data) return;
+    if (!data) return unmount();
+    if(data.open || data.practice || s.me.account?.acknowledged===false)unmount();
+    else if(!receiver)receiver=mountPersonalTV($('personalTV'),state,dialog);
     const v = current(),
       token = [data.date, data.index, data.practice].join(":");
     if (prior && prior !== token) {
@@ -217,6 +225,9 @@ export function broadcastUI({
     previousSecond = -1;
     $("broadcast").hidden = false;
     $("offAir").hidden = data.open;
+    const who=$('who');
+    if(data.open && who.parentNode===$('tools'))$('location').after(who);
+    if(!data.open && who.parentNode!==$('tools'))$('tools').prepend(who);
     $("practice").hidden = !!s.campus;
     $("offAir").querySelector("small").hidden = !!s.campus;
     $("play").classList.toggle("closedSchool", !data.open);
@@ -346,5 +357,5 @@ export function broadcastUI({
       );
     }
   }
-  return { receive, frame, schedule, calendar, replay };
+  return { receive, frame, schedule, calendar, replay, unmount };
 }

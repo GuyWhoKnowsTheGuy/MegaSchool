@@ -172,9 +172,9 @@ async function set(time) {
     assert.equal(await user.locator('.airAd:visible').count(),0);
     assert.deepEqual(errors,[]);
     await set('19:00:00');
-    await user.locator('#content .airBadge').filter({hasText:'RE-RUN'}).waitFor();
+    await user.locator('dialog[open] #content .airBadge').filter({hasText:'RE-RUN'}).waitFor();
     await tap('All apps');await tap('TV');
-    await user.locator('#content .airBadge').filter({hasText:'RE-RUN'}).waitFor();
+    await user.locator('dialog[open] #content .airBadge').filter({hasText:'RE-RUN'}).waitFor();
     assert.deepEqual(errors,[]);
     console.log('AdMe passed');
     const tv=user;tv.setDefaultTimeout(3500);

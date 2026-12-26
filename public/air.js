@@ -66,6 +66,13 @@ export function receiver(knob){
   observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
   return sound;
 }
+export function npcScene(frame,me){
+    const eyeX=me.x*24+12,eyeY=me.y*24+12;
+    const view={eyeX,eyeY,zoom:1,left:me.room?0:eyeX-204,top:me.room?0:eyeY-156};
+    const scene={...frame,onAir:true,broadcast:true,me:{...me,helped:{}},day:frame.date,
+      students:frame.cast.filter(q=>q!==me),people:[]};
+    return {scene,view};
+}
 export function tune(root, subscriptions=()=>[]) {
   root.innerHTML=`<div class="airCabinet">
     <div class="airScreen"><canvas width="408" height="312"></canvas>
@@ -113,10 +120,7 @@ export function tune(root, subscriptions=()=>[]) {
     if(!me)throw Error('No signal');
     const prior=scene?.me;
     if(!active && prior?.id===id && (prior.x!==me.x || prior.y!==me.y))sound(230,.16,.7);
-    const eyeX=me.x*24+12,eyeY=me.y*24+12;
-    view={eyeX,eyeY,zoom:1,left:me.room?0:eyeX-204,top:me.room?0:eyeY-156};
-    scene={...frame,onAir:true,broadcast:true,me:{...me,helped:{}},day:frame.date,
-      students:frame.cast.filter(q=>q!==me),people:[]};
+    ({view,scene}=npcScene(frame,me));
     paint(canvas,scene,performance.now(),null,null,view);
     badge.textContent=frame.live?'LIVE':'RE-RUN';
     badge.classList.toggle('live',frame.live);

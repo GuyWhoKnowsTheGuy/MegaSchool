@@ -181,6 +181,10 @@ const students = [
   ["Mint",19,8,6,"Can you help me set prices for the student market?","made price tags","Our stall is ready."],
   ["Lark",20,8,4,"The Side Hustlers are rehearsing pitches. Can you be our audience?","reviewed a pitch","Next stop: General Co-op!"],
 ];
+// Local Auto-day lab uses the game's geometry and cast, never a live world.
+export function labSchool(){
+  return {hall,rooms,doors,move,cast:students.map(([name],i)=>({name,look:(i+2)%4}))};
+}
 function eraRooms(info){
   const names=[...rooms];names[0]=info.wings[2];
   if(info.era==='paper'){
@@ -304,6 +308,8 @@ function meet(p, q, t, op, why) {
       `${q.name}: ${p.helped[q.id] === clock(t).day ? q.thanks : q.line}`,
       why,
     );
+  // Keep the appearance of the NPC actually met, not a later roster snapshot.
+  if(p.schoolNow?.open && q.mode==='NPC')p.log[0].npc={name:q.name,look:q.look};
   p.friends[q.id] = (p.friends[q.id] || 0) + 1;
 }
 function validateSoul(input) {
@@ -916,7 +922,13 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     },
   });
   const episodeSettings=key=>adPreferences(key?load().players.find(p=>p.auth===hash(key)):null);
-  return { act, episodeSettings, air:now=>airFrame(now,evilleTick,realtime), schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary), close: () => db.close() };
+  function labProfile(key){
+    const p=key&&load().players.find(v=>v.auth===hash(key));
+    if(!p || !p.account?.acknowledged)return null;
+    const {name,look,answers,soul}=p;
+    return {name,look,answers,soul};
+  }
+  return { act, episodeSettings, labProfile, air:now=>airFrame(now,evilleTick,realtime), schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary), close: () => db.close() };
 }
 const files = {
   "/tv": "tv/index.html",
@@ -944,6 +956,8 @@ const files = {
   "/": "index.html",
   "/halls.js": "halls.js",
   "/fed.js":"fed.js", "/lease.js":"lease.js", "/silver.js":"silver.js",
+  "/personal-tv.js": "personal-tv.js",
+  "/receiver.css": "episode.css",
   "/spots.js": "spots.js",
   "/air.js": "air.js",
   "/app.js": "app.js",
@@ -1035,7 +1049,24 @@ if (import.meta.main) {
       if(route)res.setHeader('Referrer-Policy','no-referrer');
       if (req.url.startsWith('/admin/') && !Object.hasOwn(files,req.url)) return await g.admin(req, res);
       // Isolated fictional test episode. Never expose the fixture on a public host.
-      if(!publicHost && process.env.SCHOOL_PREVIEW==='1' && req.method==='GET'){
+      const preview=!publicHost && process.env.SCHOOL_PREVIEW==='1';
+      const autoDay=preview && req.url==='/autoday.json';
+      async function sendWeek(tauAuto){
+        const key=req.headers.cookie?.match(sessionPattern)?.[1];
+        const {playtest}=await import('./autoday.mjs');
+        const result=playtest(labSchool(),g.labProfile(key),{tauAuto});
+        // A channel grants a camera perspective, never another student's phone.
+        for(const view of result.tauDays.flat())if(view.id!==0)delete view.tau;
+        res.setHeader('Content-Type','application/json');
+        return res.end(JSON.stringify(tauAuto ? {tauDays:result.tauDays,copy:result.copy} : {...result,...g.episodeSettings(key)}));
+      }
+      if(preview && req.method==='GET'){
+        if(autoDay)return await sendWeek(false);
+        if(['/autoday','/autoday.js','/autoday.css'].includes(req.url)){
+          const file=req.url==='/autoday'?'/autoday.html':req.url;
+          res.setHeader('Content-Type',mime[file.split('.').pop()]);
+          return res.end(readFileSync(new URL('public'+file,import.meta.url)));
+        }
         if(req.url==='/episode.json'){
           const key=req.headers.cookie?.match(sessionPattern)?.[1];
           res.setHeader('Content-Type','application/json');
@@ -1080,7 +1111,7 @@ if (import.meta.main) {
       }
       check(
         req.method === "POST" &&
-          (req.url === "/play" || (route && ["access","play"].includes(route[2]))) &&
+          (autoDay || req.url === "/play" || (route && ["access","play"].includes(route[2]))) &&
           req.headers.origin === (publicHost === req.headers.host ? "https://" : "http://") + req.headers.host &&
           req.headers["content-type"] === "application/json",
       );
@@ -1095,6 +1126,10 @@ if (import.meta.main) {
         "";
       const a = JSON.parse(body);
       check(a && typeof a === "object" && !Array.isArray(a));
+      if(autoDay){
+        check(Object.keys(a).length===1 && typeof a.tauAuto==='boolean');
+        return await sendWeek(a.tauAuto);
+      }
       if(route){
         const token=req.headers.cookie?.match(/(?:^|; *)private_student=([a-f0-9]{48})(?:;|$)/)?.[1];
         const {session,...data}=g.schools.handle(route[1],route[2],token,a);
