@@ -9,6 +9,8 @@ test('a lunch worry interrupts a lesson, slows the actual walk and subsides on a
   const people=cohort(school),control=simulate(structuredClone(people),school,1,null,{inner:false});
   const day=simulate(people,school,1),me=viewDay(day,0);
   assert(me.thoughts?.length,'Channel 01 has its own inner voice');
+  assert.equal(me.thoughts[0].title,'Who am I sitting with?');
+  assert(me.thoughts.every(t=>t.title && t.title!==t.feeling && t.title.length<=48));
   const lunch=me.plan.find(s=>s.type==='lunch'),pass=me.plan.find(s=>s.end===lunch.start);
   const math=me.plan.find(s=>s.name==='Mathematics');
   assert(me.thoughts.some(t=>t.at>=math.start&&t.at<math.end&&/lunch/i.test(t.text)));
@@ -27,6 +29,7 @@ test('the same private week remembers a brush-off, but only Tau experience shape
   const {days,tauDays}=playtest(school);
   for(const w of [days,tauDays]){
     for(const [me,...others] of w){
+      for(const t of me.thoughts)assert(t.title!==t.text && !t.title.endsWith('…') && t.title.length<=48,t.title);
       for(const other of others)assert(!('thoughts' in other));
       assert(me.thoughts.every((t,i)=>t.at>=0 && t.end<=me.seconds && t.end>t.at && (!i || t.at>=me.thoughts[i-1].end)));
       assert(me.thoughts.some(t=>me.cuts.some(c=>t.at>=c.start&&t.at<c.end)));

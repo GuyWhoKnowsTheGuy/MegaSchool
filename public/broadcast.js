@@ -189,17 +189,25 @@ export function broadcastUI({
       for (const item of state().me.morning ?? []) el("article", item.text);
     }
   }
-  let receiver;
+  let receiver,receiverOwner;
   function unmount(){
+    $("innerVoice").hidden=true;$("innerVoice").textContent="";
     receiver?.dispose();
-    receiver=null;
+    receiver=null;receiverOwner=null;
   }
   function receive() {
     const s = state(),
       data = b();
     if (!data) return unmount();
     if(data.open || data.practice || s.me.account?.acknowledged===false)unmount();
-    else if(!receiver)receiver=mountPersonalTV($('personalTV'),state,dialog);
+    else {
+      const owner=JSON.stringify([s.privateSchool,s.campus?.id,s.me.id,s.me.name,s.me.replay?.[0]?.date]);
+      if(receiverOwner!==owner){
+        unmount();
+        receiver=mountPersonalTV($('personalTV'),state,dialog);
+        receiverOwner=owner;
+      }
+    }
     const v = current(),
       token = [data.date, data.index, data.practice].join(":");
     if (prior && prior !== token) {
@@ -327,6 +335,11 @@ export function broadcastUI({
           Number(item.dataset.index) === data.index,
         );
     }
+    const thought = data.open && !data.practice && s.me.thinking;
+    const voice = $("innerVoice");
+    voice.hidden = !thought || second >= thought.second + 18;
+    const words = voice.hidden ? "" : thought.text;
+    if (voice.textContent !== words) voice.textContent = words;
     if (!$("lecture").hidden) {
       const chars = "bK%#xY+@?2!5%$8Z$";
       let value = Math.floor(second / 4);

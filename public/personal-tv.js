@@ -8,15 +8,27 @@ import {episodeSpot} from './spots.js';
 function makeDay(me){
   const allowed=new Set(['Conversation','ContributionRecorded','Bell','Attendance','Class','Ditch','Wave','Visit']);
   const events=me.log.filter(e=>e.date && e.time && allowed.has(e.type) && Number.isInteger(e.room));
-  const date=events[0]?.date;
-  const full=events.filter(e=>e.date===date).reverse();
-  const edited=full.filter((e,i)=>i===0 || i===full.length-1 ||
-    !['Bell','Attendance','Visit'].includes(e.type) || full[i-1].room!==e.room && full[i-1].type!=='Attendance');
+  const date=me.replay?.[0]?.date??events[0]?.date;
+  const full=[];
+  for(const event of me.replay?.length?me.replay:events.filter(e=>e.date===date).reverse()){
+    const previous=full.at(-1);
+    if(event.type!=='Inner')full.push({...event});
+    else if(event.response && previous && !previous.thought && previous.time===event.time && previous.room===event.room){
+      previous.thought=event;
+    }else full.push({...event,thought:event});
+  }
+  // The short edit omits morning setup and some classroom digressions.
+  // Both reels point at the same retained moments, never inferred wall time.
+  const edited=full.filter((e,i)=>{
+    if(e.type==='Inner')return i===full.length-1 || e.feeling==='relief' || e.feeling==='anticipation' && e.room!==0;
+    return i===0 || i===full.length-1 || !['Bell','Attendance','Visit'].includes(e.type) ||
+      full[i-1].room!==e.room && full[i-1].type!=='Attendance';
+  });
   function reel(entries){
     let length=0;
     const cuts=entries.map(event=>{
       const at=length;
-      length+=Math.max(6,2+Math.ceil(event.text.length/13));
+      length+=Math.max(6,2+Math.ceil(Math.max(event.text.length,event.thought?.text.length??0)/13));
       return {event,at,end:length};
     });
     return {cuts,length,position:0};
@@ -26,6 +38,7 @@ function makeDay(me){
 const stamp=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':');
 const layout=`<link rel="stylesheet" href="/receiver.css">
 <div id="content">
+<div id="player">
 <section id="guestTV">
 <div class="airCabinet">
 <div class="airScreen">
@@ -37,6 +50,7 @@ const layout=`<link rel="stylesheet" href="/receiver.css">
 <span id="words">
 </span>
 </div>
+<div id="inside" hidden></div>
 <div id="bug">
 </div>
 <div id="slate" hidden>
@@ -78,20 +92,37 @@ const layout=`<link rel="stylesheet" href="/receiver.css">
 <button id="episode">My Episode</button>
 <button id="full">Full Day</button>
 </nav>
+</section>
+</div>
+<section id="extras" aria-label="Replay extras" tabindex="0">
 <div class="line">
 <button id="original">View original event</button>
 <span id="note">
 </span>
 </div>
-</section>
+<details id="chapters" hidden><summary>My thoughts</summary>
+<p>Tap a timestamp to pause there in Full Day.</p>
+<div id="entries"></div></details>
 <footer>
 <label id="episodeAds">
 <input type="checkbox" id="ads"> AdMe - Show Episode Ads</label>
-<p id="description"></p></footer></div>`;
+<p id="description"></p></footer>
+<slot></slot>
+</section></div>`;
 
 export function mountPersonalTV(host,state,dialog){
   const root=host.shadowRoot??host.attachShadow({mode:'open'});
   root.innerHTML=layout;
+  // Keep the school's own controls and listeners in light DOM. Return them
+  // to their original positions when the broadcast resumes or owners change.
+  const returns=[];
+  for(const node of [...host.parentElement.querySelectorAll(':scope > :not(#personalTV)'),
+    ...document.querySelectorAll('#bellBar, #account, #campus-label, main > footer')]){
+    const place=document.createComment('replay');
+    node.replaceWith(place);
+    host.append(node);
+    returns.push(()=>place.replaceWith(node));
+  }
   const $=selector=>root.querySelector(selector);
   const {me,rooms,hall,doors}=state();
   const school={rooms,hall,doors,me:{}};
@@ -128,6 +159,12 @@ export function mountPersonalTV(host,state,dialog){
     const cut=current();
     if(channel || !cut)return;
     const {event,at,end}=cut, fraction=(reel.position-at)/(end-at);
+    const active=reel===day ? chapterRows.get(cut) : null;
+    if(active!==highlight){
+      highlight?.removeAttribute('aria-current');
+      active?.setAttribute('aria-current','true');
+      highlight=active;
+    }
     const room=event.room;
     art.bg(buf,school,room);
     // The camera moves, not the student's saved position or the school clock.
@@ -141,8 +178,11 @@ export function mountPersonalTV(host,state,dialog){
     const zoom=reel===episode?2.1+fraction*.45:1.65;
     ctx.imageSmoothingEnabled=false;
     ctx.drawImage(buf,Math.round(204-(npc?204+fraction*12:x)*zoom),Math.round(192-150*zoom),408*zoom,240*zoom);
+    $('#inside').textContent=event.thought?.text??'';
+    $('#inside').hidden=!event.thought;
+    $('#dialogue').hidden=event.type==='Inner';
     const speech=npc && event.type==='Conversation';
-    $('#words').textContent=speech?event.text.slice(npc.name.length+2):event.text;
+    $('#words').textContent=event.type==='Inner'?'':speech?event.text.slice(npc.name.length+2):event.text;
     $('#speaker').textContent=speech?npc.name:event.type==='ContributionRecorded'?'Helping out':event.type;
     $('#dialogue').style.setProperty('--tail',speech?'62%':'46%');
     $('#bug').textContent=event.time+' · '+rooms[room];
@@ -151,13 +191,39 @@ export function mountPersonalTV(host,state,dialog){
     slider.value=reel.position;
     pause.textContent=playing?'Pause':reel.position>=reel.length?'Replay':'Play';
   }
+  const chapters=day.cuts.filter(c=>c.event.thought);
+  const chapterRows=new Map();
+  let highlight;
+  function showChapters(personal){
+    const panel=$('#chapters'),entries=$('#entries');
+    panel.hidden=!personal || !chapters.length;
+    if(!personal){
+      entries.replaceChildren();
+      chapterRows.clear();highlight=null;
+      for(const selector of ['#words','#speaker','#bug'])$(selector).textContent='';
+      $('#inside').hidden=true;$('#inside').textContent='';
+      return;
+    }
+    if(entries.childElementCount)return;
+    for(const cut of chapters){
+      const {at,event}=cut;
+      const row=document.createElement('button'),time=document.createElement('time'),title=document.createElement('b');
+      time.textContent=stamp(at);title.textContent=event.thought.title;
+      row.append(time,title,document.createElement('br'),event.thought.text);
+      row.onclick=()=>{
+        playing=false;day.position=at;reel=day;sync();
+      };
+      chapterRows.set(cut,row);
+      entries.append(row);
+    }
+  }
   function sync(){
     const personal=channel===0,edited=reel===episode;
     for(const selector of ['.timeline','#transport','.tabs','#dialogue','#bug'])$(selector).hidden=!personal;
     $('#original').hidden=$('#episodeAds').hidden=!personal || !edited;
     $('#caption').textContent=personal?me.name+' · '+(edited?'My Episode':'Full Day'):'Tuning in…';
     $('#elapsed').textContent=$('#note').textContent='';
-    $('#description').textContent=personal?'Reconstructed from your Notebook · Gaps skipped':
+    $('#description').textContent=personal?'From your school day · Gaps skipped':
       date?'Eville · NPC broadcast':'No school day recorded yet. Watching Eville until your first episode.';
     $('#episode').setAttribute('aria-pressed',edited);
     $('#full').setAttribute('aria-pressed',!edited);
@@ -165,7 +231,7 @@ export function mountPersonalTV(host,state,dialog){
     const speeds=edited?[0.5,1,1.5,2]:[1,2,5,30,120,600];
     rate.replaceChildren(...speeds.map(n=>new Option(n+'×',String(n))));rate.value='1';
     dial.textContent=String(channel+1).padStart(2,'0');dial.style.setProperty('--turn',channel*90+'deg');
-    updateAds();draw();
+    showChapters(personal);updateAds();draw();
   }
   function seek(pos){stopAd();reel.position=Math.min(reel.length,Math.max(0,pos));if(reel.position>=reel.length)playing=false;draw()}
   slider.oninput=()=>seek(+slider.value);
@@ -235,6 +301,7 @@ export function mountPersonalTV(host,state,dialog){
   tune(date?0:1);
   animation=requestAnimationFrame(animate);
   return {dispose(){
+    for(const restore of returns)restore();
     disposed=true;cancelAnimationFrame(animation);request?.abort();root.replaceChildren();
   }};
 }

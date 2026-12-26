@@ -47,3 +47,70 @@ footer,#note{color:#c4bbd2;font-size:12px;line-height:1.45}
 @media(max-width:360px){.tabs button{font-size:11px;padding:8px 4px}nav{gap:3px}nav button,select{padding:8px 5px}}
 
 #guestTV{margin:0;width:100%}#episodeAds{cursor:pointer}#episodeAds input{width:18px;height:18px;vertical-align:middle}#episodeAds{font-size:14px;color:#fff3d6}
+
+#inside{position:absolute;z-index:2;bottom:15%;left:50%;transform:translateX(-50%);width:max-content;max-width:88%;pointer-events:none;background:#eee6ff;color:#33234f;text-shadow:none;border:2px solid #513978;border-radius:1.5em;padding:.5em 1em;box-shadow:0 3px #25184066;font:italic 600 clamp(12px,3.65cqw,21px)/1.24 system-ui;overflow-wrap:anywhere}
+#inside:before,#inside:after{content:'';position:absolute;bottom:100%;left:48%;background:#eee6ff;border:2px solid #513978;border-radius:50%;width:.52em;height:.52em}
+#inside:after{bottom:calc(100% + .85em);left:51%;width:.23em;height:.23em}
+
+.airScreen:has(#inside:not([hidden])) #dialogue{max-height:42%;font-size:clamp(11px,3.6cqw,21px)}
+#chapters{margin:12px 0;background:#302745;border-radius:12px;color:#eee6ff;font:14px/1.4 system-ui}
+#chapters p{margin:0 12px 10px;font-size:13px}
+#chapters summary{cursor:pointer;font-weight:700;padding:12px}
+#content:has(#player){height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px}
+#player{width:min(100%,680px);margin:auto}
+#player #panel{margin-top:12px}
+#player .tabs{margin:6px 0 0}
+#player .timeline{height:32px}
+#player #rate{width:76px}
+#extras{overflow:auto;overscroll-behavior:contain;border-top:1px solid #695581;padding:6px;overflow-anchor:none}
+#extras>.line{min-height:28px}
+/* Keep the scroll range stable when Full Day removes the AdMe row. */
+#extras footer{display:flow-root;min-height:60px}
+#extras:focus-visible{outline:2px solid #96e6d1;outline-offset:-2px}
+#player .airCabinet{flex-direction:row;gap:2%}
+#player .airScreen{flex:1;width:auto}
+#player .airPanel{flex-direction:column;height:auto;width:16%;font-size:clamp(12px,3cqw,22px)}
+#player .airPanel b{font-size:inherit}
+#player .airPanel button{width:80%}
+#player .airPanel i{width:72%;height:24%}
+#player #guestTV{width:min(100%,max(265px,calc(145cqh - 350px)));margin:auto}
+@container (max-width:300px){
+  #player #bug,#player .airBadge{font-size:clamp(8px,4.3cqw,10px);padding:2px 3px;letter-spacing:0;bottom:5%}
+  #player #bug{left:5%}
+  #player .airBadge{right:5%}
+  #player #inside{bottom:19%;font-size:clamp(10px,5.6cqw,12px);padding:.3em .6em;line-height:1.15}
+  #player #dialogue{font-size:clamp(10px,5.6cqw,12px);padding:2px;line-height:1.1}
+}
+@container (min-width:850px) and (min-height:440px){
+  #content:has(#player){grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-rows:100%;gap:16px}
+  #player #guestTV{width:min(100%,calc(145cqh - 245px))}
+  #extras{border:0;border-left:1px solid #695581;padding:10px 14px}
+}
+@container (max-height:439px) and (min-width:430px){
+  #player{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,1fr);gap:10px;align-items:center;max-width:760px}
+  #player #guestTV{width:min(100%,max(245px,calc(145cqh - 125px)))}
+  #player #panel{margin:0}
+  #player .airPanel i{display:none}
+}
+@container (max-height:439px) and (min-width:430px) and (max-width:499px){
+  #player{grid-template-columns:1.15fr 1fr;gap:6px}
+  #player #caption{display:none}
+  #player #transport{display:grid;grid-template-columns:1fr 1fr}
+  #player #rate{width:100%}
+  #player .tabs{flex-wrap:nowrap}
+  #player .tabs button{white-space:nowrap;padding-inline:3px}
+}
+@container (max-height:490px){
+  #player #caption{font-size:16px}
+  #player #elapsed{font-size:11px;white-space:nowrap}
+  #player nav{gap:4px}
+  #player nav button,#player select{padding:5px 6px;font-size:12px;min-height:32px}
+  #player #pause{min-width:60px}
+  #player .timeline{height:26px}
+  #player .tabs{margin-top:4px}
+}
+#entries button{display:block;width:100%;text-align:left;min-height:44px;padding:10px 12px;border:0;border-radius:0;border-top:1px solid #695581;background:none;color:#faf3ff;font:14px/1.4 system-ui;white-space:normal}
+#entries button:is(:hover,:focus-visible){background:#463660;outline-offset:-3px}
+#entries button[aria-current=true]{background:#514068;box-shadow:inset 4px 0 #ffcf76;color:#fff2cc}
+#entries button[aria-current=true] time{color:#ffcf76}
+#entries time{color:#9be4d9;margin-right:10px;font:bold 13px monospace}

@@ -7,13 +7,8 @@ function roll(p,id,day,at,purpose){
   return createHash('sha256').update(JSON.stringify(['peer-v1',p.seed,p.id,id,day,at,purpose])).digest().readUInt32BE()/2**32;
 }
 const clamp=x=>Math.max(0,Math.min(1,x));
-// Provisional proxies from the existing Soul answers, with neutral priors for an unanswered Soul.
-export function traits(p){
-  const votes=Object.values(p.answers);
-  const weight=(...styles)=>(1+votes.filter(x=>styles.includes(x)).length)/(2+votes.length);
-  return {confidence:weight('lead','bold','welcome'),uncertainty:weight('curious','bold','welcome'),
-    sensitivity:weight('peace','care','drive'),loyalty:weight('loyal','care','peace')};
-}
+import {traits} from './inner-voice.mjs';
+export {traits};
 const interested=(p,q)=>!!(q.social && p.crushes?.[q.social.key]?.active);
 
 // Called only for already eligible, nearby contacts. A declined invitation

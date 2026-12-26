@@ -620,12 +620,25 @@ dialog[data-handset=fullMap]{width:100vw;height:100dvh;max-height:100dvh;max-wid
 #lecture{position:absolute;z-index:1;left:50%;top:11%;transform:translateX(-50%);background:#fff2cc;color:#241c42;border:2px solid #261d45;border-radius:10px;pointer-events:none;font:bold clamp(11px,3vw,18px) monospace;padding:6px 10px;white-space:nowrap}
 #lecture:after{content:'';position:absolute;bottom:-7px;left:45%;border:7px solid transparent;border-top-color:#fff2cc;border-bottom:none}
 #play.closedSchool :is(#world,#hint,#mapShortcut,#talk,#location,#answers){display:none}
-#personalTV{display:block;width:min(100%,680px);margin:auto;font:15px/1.4 system-ui}
+#personalTV{height:100%;container-type:size;font:15px/1.4 system-ui}
 #offAir #resumeAt{font-size:13px;color:#ffdc88;margin:10px 0}
 main:has(#play.closedSchool:not([hidden])) footer{position:static}
 #play.closedSchool:not([hidden]){display:flex;flex-direction:column}
+body:has(#play.closedSchool:not([hidden])){padding-bottom:0}
+body:has(#play.closedSchool:not([hidden])) main{height:100dvh;width:min(98vw,1180px);margin:auto;display:flex;flex-direction:column;padding:4px 0 env(safe-area-inset-bottom)}
+main:has(#play.closedSchool) header{margin-bottom:4px;justify-content:space-between}
+@media(orientation:landscape) and (max-height:370px),(orientation:portrait) and (max-height:520px){
+  main:has(#play.closedSchool) header{display:none}
+}
+main:has(#play.closedSchool) #error:empty{display:none}
+#play.closedSchool,#play.closedSchool #broadcast,#play.closedSchool #offAir{flex:1;min-height:0}
 #play.closedSchool #broadcast{display:flex;flex-direction:column}
-#play.closedSchool #offAir{order:-1;margin-top:4px}
+#play.closedSchool #schoolActions:empty{display:none}
+#play.closedSchool #offAir{order:-1;margin:4px 0 0;padding:6px}
+#play.closedSchool{padding:6px}
+#play.closedSchool #tools{flex-wrap:nowrap}
+#play.closedSchool #tools #who{min-width:0;flex-wrap:nowrap}
+#play.closedSchool #who #username{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #play.closedSchool #account{order:2}
 #play.closedSchool #tools{order:-1;margin:0;display:flex;justify-content:space-between}
 #play.closedSchool>.line:has(#location){display:none}
@@ -645,6 +658,7 @@ main:has(#play.closedSchool:not([hidden])) footer{position:static}
 
 @media(orientation:landscape) and (max-height:540px){
  body:has(#play:not([hidden]) #broadcast:not([hidden])) main{width:98vw;margin:3px auto}
+ body:has(#play.closedSchool:not([hidden]) #broadcast) main{margin-block:0}
  main:has(#play:not([hidden]) #broadcast:not([hidden])) header{margin-bottom:2px;font-size:13px}
  main:has(#play:not([hidden]) #broadcast:not([hidden])) strong{font-size:20px}
  main:has(#broadcast:not([hidden])) footer{position:static}
@@ -696,3 +710,7 @@ main:has(#play.closedSchool:not([hidden])) footer{position:static}
 @container (max-width:260px){.airAd b{font-size:13px}.airAd span{font-size:24px}.airAd div,.airAd em{font-size:12px}}
 @keyframes airPop {to{transform:scale(1.2) rotate(12deg)}}
 @media(prefers-reduced-motion:reduce){.airAd span{animation:none}}
+
+#innerVoice{position:absolute;z-index:2;bottom:5%;left:50%;transform:translateX(-50%);width:max-content;max-width:88%;pointer-events:none;background:#eee6ff;color:#33234f;text-shadow:none;border:2px solid #513978;border-radius:1.5em;padding:.5em 1em;box-shadow:0 3px #25184066;font:italic 600 clamp(12px,3.5vw,17px)/1.24 system-ui;overflow-wrap:anywhere}
+#innerVoice:before,#innerVoice:after{content:'';position:absolute;bottom:100%;left:48%;background:#eee6ff;border:2px solid #513978;border-radius:50%;width:.52em;height:.52em}
+#innerVoice:after{bottom:calc(100% + .85em);left:51%;width:.23em;height:.23em}

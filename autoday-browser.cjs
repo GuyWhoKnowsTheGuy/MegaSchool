@@ -36,6 +36,7 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  await shot('auto-thought');
  await p.tap('#mind summary');const list=p.locator('#moments button');
  assert.equal(await list.count(),monday.thoughts.length);
+ assert.deepEqual(await list.locator('b').allTextContents(),monday.thoughts.map(t=>t.title));
  const outside=monday.thoughts.findIndex(t=>editedTime(t.at)===undefined);
  assert(outside>=0);await list.nth(outside).tap();
  assert.equal(await p.inputValue('#seek'),String(monday.thoughts[outside].at));

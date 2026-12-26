@@ -1,4 +1,5 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
+import {schoolMind,retainScene,ownerView,react} from './school-mind.mjs';
 import {schoolTick,schoolTime,personal,clockLabel,classmates,timetable} from './broadcast.mjs';
 import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
@@ -249,6 +250,7 @@ function airFrame(now, tick, realtime) {
 function record(p, t, type, text, why = "Your choice") {
   const stamp=p.schoolNow;
   p.log.unshift({t,type,text,why,actor:p.mode,...clock(t),...(stamp?{time:clockLabel(stamp.second),date:stamp.date,room:p.room,look:p.look}:{})});
+  retainScene(p,p.log[0]);
   p.log.length = Math.min(100, p.log.length);
 }
 const near = (p, q) =>
@@ -311,6 +313,7 @@ function meet(p, q, t, op, why) {
   // Keep the appearance of the NPC actually met, not a later roster snapshot.
   if(p.schoolNow?.open && q.mode==='NPC')p.log[0].npc={name:q.name,look:q.look};
   p.friends[q.id] = (p.friends[q.id] || 0) + 1;
+  react(p,op,q);
 }
 function validateSoul(input) {
   const s = {};
@@ -556,7 +559,10 @@ function control(p,a,broadcast,period,t,info){
       if(op==='ditch'){
         p.routine.override=true;Object.assign(p,outside(p,plan(info)),{room:0,entryY:undefined});rememberHall(p,info);
         record(p,t,'Ditch',`Left ${period.name} early`,'Your choice');
-      }else record(p,t,'Class',`${period.teacher}: “Absolutely. It’s on the test.”`,'Asked about the test');
+      }else {
+        record(p,t,'Class',`${period.teacher}: “Absolutely. It’s on the test.”`,'Asked about the test');
+        react(p,'test');
+      }
     }
     return true;
   }
@@ -653,7 +659,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   } else if (a.op === "ackRegistration") {
     check(p.account);
     p.account.acknowledged = true;
-    if(broadcast?.open&&!p.routine){attend(p,broadcast,info,t);p.routine.start=broadcast.second;}
+    if(broadcast?.open&&!p.routine){attend(p,broadcast,info,t);p.routine.start=broadcast.second;schoolMind(p,broadcast);}
   } else if (a.op === "answer" || a.op === "later") {
     check(!p.account || p.account.acknowledged, "Acknowledge registration first.");
     respond(p, a, now, check);
@@ -693,6 +699,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
     check(p.mode === "Live" && q && !q.inactive && q !== p && near(p, q));
     record(q, t, "Wave", p.name + " waved at you!", "Nearby greeting");
     record(p, t, "Wave", "Waved at " + q.name);
+    react(q,'received',p);react(p,'sent',q);
   } else if (["optIn","optOut","pitch","sell","offer","hire","work","buy","allocation","listStall"].includes(a.op)) {
     manage(w,p,a,check,record);
   } else if (["create", "join", "leave", "project", "stand", "vote"].includes(a.op)) {
@@ -700,7 +707,8 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   } else if (a.op && a.op !== "enroll") throw new Refusal("Unknown action");
   if (info && a.op==='help')p.termHelp=true;
   w.online.set(p.id, now);
-  const { routine, auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, billing, ...me } = p;
+  const { mind, routine, auth, attestation, answers, nextPrompt, shareCode, invitedBy, household: home, registration, billing, ...me } = p;
+  ownerView(me,mind,broadcast);
   // Older saves can still contain the retired Auto style. Never offer it as an instruction.
   if(!admission)Object.assign(me,adPreferences(identity));
   me.soul = Object.fromEntries(Object.keys(defaults).map(k => [k, p.soul[k]]));
@@ -786,11 +794,12 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     const day=Math.floor(target/48);
     for(const player of w.players){
       if(player.inactive)continue;
+      if(info)bindSouls(root,player,accounts.get(player.auth),info,day);
       if(broadcast){
         keepTime(player,broadcast);
         if(attend(player,broadcast,info,target))changed=true;
+        if(schoolMind(player,broadcast))changed=true;
       }
-      if(info)bindSouls(root,player,accounts.get(player.auth),info,day);
       advanceHome(household(player,day),day);
       if(!player.account || player.account.acknowledged)advancePhone(player.household,target);
     }
@@ -825,7 +834,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       check(!schoolTime(now).open,'School is already open.');
       const student=structuredClone(original);
       Object.assign(student,{...crossing,room:0,mode:'Live',observing:false});
-      delete student.routine;delete student.last;delete student.morning;
+      delete student.mind;delete student.routine;delete student.last;delete student.morning;
       const copy={...society(),tick:w.tick,players:[student]};
       settle(copy,Math.floor(w.tick/48),record);advance(copy,w.tick);
       if(rehearsals.size>=50)rehearsals.delete(rehearsals.keys().next().value);

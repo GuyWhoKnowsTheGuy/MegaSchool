@@ -121,9 +121,10 @@ async function open(){
     $('count').textContent='';
     if(mind.hidden)return;
     $('count').textContent=`${d.thoughts.length} today`;
-    for(const {at,text} of d.thoughts){
+    for(const {at,title,text} of d.thoughts){
       const button=document.createElement('button'),time=document.createElement('time');
-      time.textContent=clock(at);button.append(time,text);
+      const heading=document.createElement('b');heading.textContent=title;
+      time.textContent=clock(at);button.append(time,heading,document.createElement('br'),text);
       button.onclick=()=>{
         playing=false;edit=false;place(at);sync();save();
         mind.querySelector('summary').focus({preventScroll:true});
