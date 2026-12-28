@@ -72,6 +72,12 @@ async function set(time) {
     const tap = (name) => p.getByRole("button", { name, exact: true }).tap();
     await p.locator("#bellNow").waitFor();
     await tap("Phone");
+    const deadline = "Due in 42 days · October 20";
+    assert.equal(await p.textContent("#deadline"), deadline);
+    await tap("Money");
+    assert.equal(await p.innerText("#money-due"), deadline);
+    assert.match(await p.innerText(".cashCard"), /-200 FED/);
+    await p.locator("#close").tap();
     await tap("Schedule");
     await p
       .locator("#personalSchedule")

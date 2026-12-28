@@ -57,6 +57,8 @@ test('rewind branches from prior main-engine actions, immutable future, reset, r
  assert.throws(()=>control('set',{date:'2026-02-31T08:00'}));
  control('set',{date:'2026-08-24T07:55'});const prior=finish();
  assert.equal(prior.me.name,'Reed');assert.equal(prior.ps0.running,true);assert.equal(prior.ps0.line,1);
+ assert.equal(future.registrationDeadline,'Due in 42 days · October 6');
+ assert.equal(prior.registrationDeadline,'Due in 43 days · October 6');
  assert(!prior.me.log.some(v=>v.type==='Attendance'));play({op:'rename',name:'Oak'});
  control('switch',{index:0});assert.deepEqual(finish().me,future.me);
  control('restore',{index:0});assert.equal(finish().me.name,'Reed');

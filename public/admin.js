@@ -119,7 +119,7 @@ function people(){
     }
     line('summary',`${p.name} · #${p.id} · Grade ${p.grade}`);
     line('strong',p.balance == null ? 'No balance recorded' : `Balance: ${fed(p.balance)}`).classList.toggle('negative',p.balance<0);
-    line('p',!p.fee ? 'No registration fee recorded' : `Registration: ${fed(p.fee)} · ${p.balance < 0 ? fed(-p.balance)+' due on Day '+p.dueDay : 'Paid'}`);
+    line('p',!p.fee ? 'No registration fee recorded' : `Registration: ${fed(p.fee)} · ${p.balance < 0 ? fed(-p.balance)+' outstanding · '+p.registrationDeadline : 'Paid'}`);
     if (p.fee) line('p',p.acknowledged ? 'Notice acknowledged' : 'Notice not acknowledged');
     line('strong','Recent activity');
     line('p',`Control: ${p.mode === 'AI' ? 'Auto' : p.mode}`);

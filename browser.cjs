@@ -169,7 +169,7 @@ const { chromium } = require("playwright"),
     const notice = page.getByRole("dialog", { name: /Eville Middle School/i });
     await notice.waitFor({timeout: script.at(-1).seconds * 1000 + 3000});
     assert.match(await notice.innerText(), /-200 FED/);
-    assert.match(await notice.innerText(), /30 days/);
+    assert.equal(await notice.locator("#notice-due").innerText(), "Due on school day 31");
     assert.match(await notice.innerText(), /find a way to pay/);
     assert.equal(await notice.getByRole("button").count(), 1);
     await page.keyboard.press("Escape");
@@ -237,7 +237,7 @@ const { chromium } = require("playwright"),
     await page.reload();
     await page.waitForSelector("#play:visible");
     assert.ok(!(await notice.isVisible()));
-    assert.match(await page.innerText("#account"), /-200 FED.*Day 31/s);
+    assert.match(await page.innerText("#account"), /-200 FED.*Due on school day 31/s);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await page.waitForTimeout(250);
     const manifest = await cdp.send("Page.getAppManifest");

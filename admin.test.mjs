@@ -8,7 +8,7 @@ const password=randomBytes(24).toString('hex'), salt=randomBytes(16);
 const hash=salt.toString('hex')+':'+scryptSync(password,salt,64,{N:131072,maxmem:256*1024*1024}).toString('hex');
 const url='http://127.0.0.1:4296';
 async function run(t, verifier){
-  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'4296',SCHOOL_PUBLIC_HOST:'',SCHOOL_INVITE:'fixture',SCHOOL_DB:':memory:',SCHOOL_ADMIN_HASH:verifier}});
+  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'4296',SCHOOL_REALTIME:'1',SCHOOL_PUBLIC_HOST:'',SCHOOL_INVITE:'fixture',SCHOOL_DB:':memory:',SCHOOL_ADMIN_HASH:verifier}});
   t.after(async()=>{const done=once(child,'exit');child.kill();await done});
   await once(child.stdout,'data');
 }
@@ -41,7 +41,9 @@ test('password-only admin reads Eville students without player credentials or pr
   const r=await list(session);
   assert.equal(r.headers.get('cache-control'),'no-store');
   const [row]=await r.json();
-  assert.deepEqual(row,{id:1,name:'Jerome',grade:6,mode:'Live',fee:200,balance:-200,dueDay:31,acknowledged:false,activity:[]});
+  const {registrationDeadline}=await player.json();
+  assert.match(registrationDeadline,/^Due in \d+ days · [A-Z][a-z]+ \d+$/);
+  assert.deepEqual(row,{id:1,name:'Jerome',grade:6,mode:'Live',fee:200,balance:-200,dueDay:31,registrationDeadline,acknowledged:false,activity:[]});
   assert.equal((await post('/admin/students',{balance:0},session)).status,403);
   assert.equal((await post('/admin/logout',{},session)).status,204);
   assert.equal((await list(session)).status,401);

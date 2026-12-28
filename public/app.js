@@ -197,12 +197,10 @@ function closeDialog() {
 function accountView(account) {
   $("account").hidden = !account;
   if (!account) return;
-  const { fee, balance, dueDay, acknowledged } = account;
-  const left = dueDay - s.day;
-  const due =
-    left > 0
-      ? `Due in ${left} ${left === 1 ? "day" : "days"} · Day ${dueDay}`
-      : `Due: Day ${dueDay}`;
+  const { fee, balance, acknowledged } = account;
+  const due = s.registrationDeadline;
+  const moneyDue = $("money-due");
+  if (moneyDue) moneyDue.textContent = balance < 0 ? due : "Registration paid ✓";
   const amount = fed(balance);
   $("balance").textContent = amount;
   $("balance").classList.toggle("negative", balance < 0);
@@ -1468,7 +1466,7 @@ function coop(page='Home',selected) {
     el('span','School balance',hero);el('div',fed(balance),hero).classList.toggle('negative',balance<0);
     if(account?.fee){
       const bar=el('progress','',hero);bar.max=account.fee;bar.value=Math.max(0,account.fee+balance);bar.setAttribute('aria-label','Registration paid');
-      el('span',balance<0?`${fed(-balance)} due · Day ${account.dueDay}`:'Registration paid ✓',hero);
+      el('span',balance<0?s.registrationDeadline:'Registration paid ✓',hero).id='money-due';
     }
     registrationHelp();
     el('h3','General Co-op');

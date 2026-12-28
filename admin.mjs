@@ -1,5 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { registrationDeadline, schoolTime } from './broadcast.mjs';
 const derive = promisify(scrypt);
 const options = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 
@@ -9,7 +10,7 @@ export async function makeVerifier(password) {
   return `${salt.toString('hex')}:${key.toString('hex')}`;
 }
 
-export function adminRoutes(verifier, publicHost, load, manage, presence, summary, chiefs) {
+export function adminRoutes(verifier, publicHost, load, manage, presence, summary, chiefs, realtime) {
   const configured = /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(verifier ?? '');
   const cookie = publicHost ? '__Secure-mega_admin' : 'mega_admin';
   const attrs = `HttpOnly; SameSite=Strict; Path=/admin${publicHost ? '; Secure' : ''}`;
@@ -33,8 +34,12 @@ export function adminRoutes(verifier, publicHost, load, manage, presence, summar
     if (req.method === 'GET' && req.url === '/admin/students') {
       if (!sessions.has(id)) return finish(401);
       // Never call the game command handler or serialize a player record.
-      const rows = load().players.map(({id,name,grade,mode,account,log}) => ({
+      const {players,broadcastAnchor}=load();
+      const today=realtime ? schoolTime(now).date : null;
+      const rows = players.map(({id,name,grade,mode,account,log}) => ({
         id, name, grade, mode, fee: account?.fee ?? null, balance: account?.balance ?? null,
+        registrationDeadline: account?.fee && account.balance < 0
+          ? registrationDeadline(account.dueDay, broadcastAnchor, today) : undefined,
         dueDay: account?.dueDay ?? null, acknowledged: account?.acknowledged ?? null,
         activity: (log ?? []).slice(0,5).map(({day,type,actor}) => ({day,type,actor})),
       }));

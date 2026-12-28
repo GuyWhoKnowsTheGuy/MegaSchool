@@ -6,7 +6,7 @@ import {makeVerifier} from './admin.mjs';
 import assert from 'node:assert/strict';
 const password=randomBytes(20).toString('hex');
 const url='http://127.0.0.1:4297';
-const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'4297',SCHOOL_PUBLIC_HOST:'',SCHOOL_INVITE:'fixture',SCHOOL_DB:':memory:',SCHOOL_ADMIN_HASH:await makeVerifier(password)}});
+const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'4297',SCHOOL_REALTIME:'1',SCHOOL_PUBLIC_HOST:'',SCHOOL_INVITE:'fixture',SCHOOL_DB:':memory:',SCHOOL_ADMIN_HASH:await makeVerifier(password)}});
 let browser;
 try {
   await once(child.stdout,'data');
@@ -45,7 +45,7 @@ try {
   assert.equal(await page.locator('summary').count(),1);
   await page.locator('summary').first().click();
   await page.getByText('Balance: -200 FED').waitFor();
-  await page.getByText(/due on Day 31/).waitFor();
+  await page.getByText(/200 FED outstanding · Due in \d+ days · [A-Z][a-z]+ \d+/).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.reload();await page.getByText(/Jerome/).waitFor();
   await page.getByRole('button',{name:'More',exact:true}).click();

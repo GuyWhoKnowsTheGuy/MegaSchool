@@ -23,6 +23,39 @@ const enter = (g, name, now) => {
   return key;
 };
 const live = (path, now) => open(path, "fixture", now, undefined, {}, true);
+test("registration keeps the saved deadline but counts Chicago calendar dates", t => {
+  const at = stamp => Date.parse(stamp + ":00-06:00");
+  const start = at("2026-12-01T07:29"); // empty world opens on Dec 1, day 1
+  const g = live(":memory:", start);
+  t.after(() => g.close());
+  const key = enter(g, "Oak", start);
+  for (const [stamp, expected] of [
+    ["2026-12-29T23:59", "Due in 16 days"],
+    ["2027-01-13T17:00", "Due tomorrow"],
+    ["2027-01-14T00:00", "Due today"],
+    ["2027-01-14T07:30", "Due today"],
+    ["2027-01-14T23:59", "Due today"],
+    ["2027-01-15T00:00", "Past due"],
+    ["2027-01-16T12:00", "Past due"],
+  ]) {
+    const state = g.act(key, {}, at(stamp)).state;
+    assert.equal(state.me.account.dueDay, 31);
+    assert.equal(state.registrationDeadline, `${expected} · January 14`, stamp);
+  }
+});
+test("registration spans DST and counts weekend dates even in practice", t => {
+  for (const [start, sunday, expected] of [
+    ["2026-02-16T08:00-06:00", "2026-03-08T23:30-05:00", "Due in 22 days · March 30"],
+    ["2026-10-02T08:00-05:00", "2026-11-01T23:30-06:00", "Due in 12 days · November 13"],
+  ]) {
+    const g = live(":memory:", Date.parse(start));
+    t.after(() => g.close());
+    const key = enter(g, "Oak", Date.parse(start));
+    for (const action of [{op: "rehearse"}, {op: "leavePractice"}]) {
+      assert.equal(g.act(key, action, Date.parse(sunday)).state.registrationDeadline, expected);
+    }
+  }
+});
 test("shared Chicago bells, personal timetables, real-time passing and restart", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "bells-")),
     file = join(dir, "school.sqlite");
@@ -182,6 +215,8 @@ test("switching a saved world to real time preserves balances, history, location
   g = live(file, now);
   const after = g.act(key, {}, now).state;
   assert.equal(after.tick, original.tick);
+  assert.equal(original.registrationDeadline, "Due on school day 32");
+  assert.equal(after.registrationDeadline, "Due in 42 days · October 20");
   for (const field of [
     "account",
     "name",
@@ -197,6 +232,7 @@ test("switching a saved world to real time preserves balances, history, location
   const next = g.act(key, {}, chicago("07:30:00", "2026-09-09")).state;
   assert.equal(next.day, original.day + 1);
   assert.equal(next.me.account.dueDay, original.me.account.dueDay);
+  assert.equal(next.registrationDeadline, "Due in 41 days · October 20");
 });
 
 test("a valid passing greeting survives one second of motion but cannot reach across the school", (t) => {

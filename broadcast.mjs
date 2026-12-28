@@ -73,6 +73,27 @@ export function schoolTick(w, b) {
     : 47;
   return Math.max(w.tick, anchor.base + slice);
 }
+// The anchor maps the first tick of a numbered school day to a civil date.
+// Walk the same calendar as schoolTick, including backwards for overdue bills.
+const monthDay = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC", month: "long", day: "numeric",
+});
+export function registrationDeadline(dueDay, anchor, today) {
+  if (!Number.isSafeInteger(dueDay) || dueDay < 1) return "Due date unavailable";
+  if (!today || !anchor) return `Due on school day ${dueDay}`;
+  let date = anchor.day;
+  let remaining = dueDay - (1 + anchor.base / 48);
+  const step = Math.sign(remaining);
+  while (remaining) {
+    date += step;
+    if (!breakDay(date)) remaining -= step;
+  }
+  // Compare date ordinals, not elapsed hours across midnight or DST.
+  const left = date - Date.parse(today) / DAY;
+  const status = left < 0 ? "Past due" : left === 0 ? "Due today" :
+    left === 1 ? "Due tomorrow" : `Due in ${left} days`;
+  return `${status} · ${monthDay.format(date * DAY)}`;
+}
 const courses = [
   ["Mathematics", "Mrs. Henderson", 11],
   ["English", "Mr. Thompson", 9],

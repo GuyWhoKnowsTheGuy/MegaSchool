@@ -1,6 +1,6 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
 import {schoolMind,retainScene,ownerView,react} from './school-mind.mjs';
-import {schoolTick,schoolTime,personal,clockLabel,classmates,timetable} from './broadcast.mjs';
+import {schoolTick,registrationDeadline,schoolTime,personal,clockLabel,classmates,timetable} from './broadcast.mjs';
 import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
@@ -732,6 +732,8 @@ function command(w, key, a, now, root, info, account, extra, admission) {
     key,
     state: {
       ...summary(w, p),
+      registrationDeadline: p.account?.fee && p.account.balance < 0
+        ? registrationDeadline(p.account.dueDay, w.broadcastAnchor, broadcast?.date) : undefined,
       ...extra,
       campus: info ? campusView(info,p,t) : undefined,
       invitation, schools,
@@ -865,7 +867,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       entry.second=b.second=next?.start??495*60;entry.start=now;
       if(!next)Object.assign(student,{...crossing,room:0});
     }
-    const sandbox={...copy,online:new Map(),broadcast:b};
+    const sandbox={...copy,online:new Map(),broadcast:b,broadcastAnchor:w.broadcastAnchor};
     if(w.residents)sandbox.residents={middle:w.residents.middle,meet(){}};
     keepTime(student,b);
     attend(student,b,null,copy.tick);
@@ -1002,7 +1004,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     // No scans of the account registry or preview journals on hosted clock ticks.
     return {tick:now=>(!hosted||chiefs.assigned())&&district.tick(now),play};
   }
-  return { act, localCampus, episodeSettings, labProfile, air:now=>airFrame(now,evilleTick,realtime), schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary,chiefs.manage), close: () => db.close() };
+  return { act, localCampus, episodeSettings, labProfile, air:now=>airFrame(now,evilleTick,realtime), schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary,chiefs.manage,realtime), close: () => db.close() };
 }
 const files = {
   "/tv": "tv/index.html",
