@@ -39,10 +39,10 @@ export function broadcastUI({
   const at = () =>
     Math.min(
       86399,
-      b().second +
-        Math.min(4, Math.max(0, (performance.now() - received) / 1000)),
+      b().second + (state().ps0?.active&&!b().practice&&!state().ps0.running?0:
+        Math.min(4, Math.max(0, (performance.now() - received) / 1000))),
     );
-  const room = (v) => (v.room ? state().rooms[v.room] : "Hallways");
+  const room = (v) => (v.room ? state().rooms[v.room] + (state().ps0?.active ? " · Wing 1" : "") : "Hallways");
   const subject = (v) => (v ? `${v.name} · ${room(v)}` : "Off the air");
   function operate(op) {
     stop();
@@ -189,7 +189,7 @@ export function broadcastUI({
       for (const item of state().me.morning ?? []) el("article", item.text);
     }
   }
-  let receiver,receiverOwner;
+  let receiver,receiverOwner,revision;
   function unmount(){
     $("innerVoice").hidden=true;$("innerVoice").textContent="";
     receiver?.dispose();
@@ -199,6 +199,9 @@ export function broadcastUI({
     const s = state(),
       data = b();
     if (!data) return unmount();
+    if(s.ps0?.active&&s.ps0.revision!==revision){
+      unmount();revision=s.ps0.revision;
+    }
     if(data.open || data.practice || s.me.account?.acknowledged===false)unmount();
     else {
       const owner=JSON.stringify([s.privateSchool,s.campus?.id,s.me.id,s.me.name,s.me.replay?.[0]?.date]);
@@ -221,7 +224,7 @@ export function broadcastUI({
         !data.practice &&
         !prior.endsWith("true") &&
         !s.campus &&
-        !s.privateSchool
+        !s.privateSchool && !s.ps0?.active
       ) {
         if (!data.open && source === "open") identify(false);
         if (data.open && source === "closed") identify(true);
@@ -245,7 +248,7 @@ export function broadcastUI({
     $("resumeAt").textContent =
       `Back ${dayLabel(data.next)} at 7:30 AM Chicago time.`;
     const canAct = data.open && s.me.mode === "Live" && !s.me.observing;
-    const here = v?.type === "class" && v.room === s.me.room;
+    const here = v?.type === "class" && v.room === s.me.room && (s.me.wing ?? 1) === 1;
     $("lecture").hidden = !here;
     const marker = [
       token,

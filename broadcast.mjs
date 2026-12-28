@@ -133,39 +133,53 @@ const desks = [
   [7, 4],
   [9, 4],
 ];
-export function classmates(base, b, doors) {
+export function classmates(base, b, doors, campus) {
   if (!b.open) return [];
   const { schedule, index } = personal(b, 1),
     slot = schedule[index];
-  if (slot.type === "arrival" || slot.type === "club") return base;
-  if (slot.type === "pass") {
-    return [...base, ...extras].map((q, i) => {
-      const plan = timetable(i + 1);
+  const gathering = slot.type === "arrival" || slot.type === "club";
+  if (gathering && !campus) return base;
+  const population = campus ? base : [...base, ...extras];
+  const scheduleFor = (q,i) => campus ? campus.schedule(q) : timetable(i+1);
+  const rows=new Map();
+  function assign(q,room){
+    const key=campus?.sections?room+':'+q.wing:room;
+    const count=rows.get(key)||0;rows.set(key,count+1);
+    return {seat:campus?.sections?count%desks.length:count,
+      section:campus?.sections?q.wing+Math.floor(count/desks.length)*campus.wings:undefined};
+  }
+  if (slot.type === "pass" || gathering) {
+    return population.map((q, i) => {
+      const free=gathering&&campus?.free?.(q,b,slot);
+      if(free)return free;
+      const plan = scheduleFor(q,i);
       const actor = {
         ...q,
-        commuter: q.commuter ?? extras.length + i,
-        from: plan[index - 1].room,
-        to: plan[index + 1].room,
+        commuter: campus ? campus.lane(q) : q.commuter ?? extras.length + i,
+        from: plan[index - 1]?.room ?? plan[index].room,
+        to: plan[index + 1]?.room ?? campus?.destination?.(q) ?? plan[index].room,
       };
-      return {
-        ...actor,
-        ...commuterPosition(
-          actor,
-          doors,
-          b.second - slot.start,
-          slot.end - slot.start,
-        ),
-      };
+      const elapsed=b.second-slot.start,duration=slot.type==='club'?300:slot.end-slot.start;
+      if(slot.type==='arrival'&&elapsed>=1425&&campus?.lockers)actor.stop=campus.lockers[q.locker-1];
+      const pose=commuterPosition(actor,doors,Math.min(duration,elapsed),duration);
+      if(campus?.sections){
+        const {section,seat}=assign(q,actor.to);
+        if(pose.room){
+          const [x,y]=desks[seat];
+          return {...q,room:actor.to,section,x,y};
+        }
+      }
+      return {...actor,...pose};
     });
   }
-  const rows = new Map(),
-    actors = [];
-  for (const [i, q] of [...base, ...extras].entries()) {
-    const { room, teacher } = timetable(i + 1)[index];
-    const seat = rows.get(room) || 0;
+  const actors = [];
+  for (const [i, q] of population.entries()) {
+    const { room, teacher } = scheduleFor(q,i)[index];
+    const {section,seat}=assign(q,room);
     if (seat === 0 && slot.type === "class")
       actors.push({
-        id: "teacher-" + room,
+        id: (campus?.prefix ?? "") + "teacher-" + room+(section?'-'+section:''),
+        ...(section?{section,wing:q.wing}:{}),
         teacher: true,
         name: teacher,
         room,
@@ -174,11 +188,10 @@ export function classmates(base, b, doors) {
         x: 8,
         y: 3,
       });
-    rows.set(room, seat + 1);
     if (seat >= desks.length && q.commuter !== undefined) continue;
     const [x, y] = desks[seat % desks.length];
     const { commuter, ...person } = q;
-    actors.push({ ...person, x, y, room });
+    actors.push({ ...person, x, y, room, ...(section?{section}:{}) });
   }
   return actors;
 }

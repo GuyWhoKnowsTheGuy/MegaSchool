@@ -125,7 +125,7 @@ const headlines = ['','✦ SUNRISE ✦','NOODLE DAY','★ VOTE ★','BEAN LAB',
   'STEAM PUNKS','SOUND CHECK','DEBATE NIGHT','THE FOURTH ESTATE',
   'CLUB FAIR','SUPPLIES','STUDENT STALLS','THE SIDE HUSTLERS'];
 // Benches and sports gear occupy the ordinary four obstacle footprints.
-function athleticRoom(){
+function athleticRoom(assigned){
   const navy='#203854',blue='#347582',mint='#95decc',timber='#dc9249';
   r(0,0,408,240,navy);
   for(let j=3;j<10;j++)for(let i=0;i<17;i++){
@@ -137,7 +137,7 @@ function athleticRoom(){
   for(let i=0;i<12;i++){
     const x=3+i*22+(i>=6?140:0);
     box(x,10,20,53,i%2?blue:'#428c96');r(x+2,12,16,2,mint);
-    box(x+3,17,14,10,paper);label(String(i+1).padStart(2,'0'),x+10,25,navy,8);
+    if(!assigned){box(x+3,17,14,10,paper);label(String(i+1).padStart(2,'0'),x+10,25,navy,8)}
     for(let j=0;j<3;j++)r(x+5,50+j*3,10,1,navy);
     r(x+13,33,4,7,ink);r(x+14,34,2,3,gold);
   }
@@ -164,8 +164,8 @@ function athleticRoom(){
   }
   box(171,225,66,15,ink);label('▼ HALL',204,236,gold);
 }
-function hall(room, rooms, layout, doors) {
-  if(room===6)return athleticRoom();
+function hall(room, rooms, layout, doors,assigned) {
+  if(room===6)return athleticRoom(assigned);
   const era=layout.era;
   r(0, 0, 408, 72, "#ffc278");
   r(0, 0, 408, 7, ink);
@@ -180,7 +180,7 @@ function hall(room, rooms, layout, doors) {
     box(137, 10, 134, 49, room>4 ? themes[Math.floor((doors[room-1]+32)/16)] : "#226465");
     label(rooms[room], 204, 29, paper, 12);
     label(
-      era && room===10 ? 'GRADE '+layout.grade :
+      assigned && room===10 ? 'ADVISORY' :era && room===10 ? 'GRADE '+layout.grade :
       era==='paper' && room===12 ? 'TYPE POOL' : era==='flip' && room===12 ? 'DIAL UP' : headlines[room],
       204,
       45,
@@ -245,6 +245,12 @@ function hallway(s,offset,top,width,height,open){
   const color={paper:'#945b3b',flip:'#28674e',modern:'#30588e'}[era]||teal;
   function bank(x,y,number){
     if(!fits(x,y,24,54))return;
+    if(s.lockers){
+      const row=y===18?3:y===648?26:null;
+      const assigned=row&&s.lockers.find(l=>l.x===x/24&&l.y===row);
+      if(!assigned)return;
+      number=assigned.number;
+    }
     box(x,y,24,54,ink);
     c.save();c.translate(x,y-15);c.scale(1.5,1);locker(0,number,era);c.restore();
     box(x+3,y+18,18,10,paper);label(number,x+12,y+26,ink,8);
@@ -264,7 +270,7 @@ function hallway(s,offset,top,width,height,open){
     const beside=(doors)=>doors.some(col=>Math.abs(col-i)<=1);
     const index=s.doors.indexOf(i);
     if(index>=0&&open(i,3,true))doorway(x,72,index);
-    else if(open(i,3)&&!beside(s.doors)&&i!==s.me.locker?.x)bank(x,18,130+n);
+    else if(open(i,3)&&!beside(s.doors)&&(i!==s.me.locker?.x||s.me.wing>1))bank(x,18,130+n);
     if(open(i,22,true)&&south.includes(i))doorway(x,528,index);
     if(open(i,26))bank(x,648,720+n);
 
@@ -282,6 +288,7 @@ function hallway(s,offset,top,width,height,open){
       box(mid-52,y,104,16,color);label(name.toUpperCase(),mid,y+12,paper,10);
       r(mid-48,y+3,3,10,gold);r(mid+45,y+3,3,10,gold);
     }
+    if(s.lockers)continue;
     for(let j=10;j<=21;j++)for(const side of [-1,1]){
       if(!open(col+side*2,j)||floor(col+side*3,j))continue;
       const x=mid+(side<0?-96:60),y=j*24;
@@ -307,9 +314,9 @@ function renderFloor(s,p,offset,top,width,height,open,memory){
       r(x, y, 1, 24, "#ebbc86");
       r(x + 3, y + 3, 6, 1, paper);
     }
-  if(p.room)hall(p.room,s.rooms,s.hall,s.doors);
+  if(p.room)hall(p.room,s.rooms,s.hall,s.doors,s.lockers);
   else hallway(s,offset,top,width,height,open);
-  if(p.room || !p.locker || !(memory?open(p.locker.x,3):canSee(p,p.locker.x,3)))return [];
+  if(s.me.wing>1 || p.room || !p.locker || !(memory?open(p.locker.x,3):canSee(p,p.locker.x,3)))return [];
   const x=p.locker.x*24+12, right=offset+width, bottom=top+height;
   const full=top<=5 && bottom>=72 && x-12>=offset && x+12<=right;
   if(!full && (memory || x+10<=offset || x-10>=right || top>=66 || bottom<=5))return [];

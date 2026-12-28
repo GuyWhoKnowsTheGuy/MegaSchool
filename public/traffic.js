@@ -69,7 +69,30 @@ function circuit(i, doors, from, to) {
   lanes.set(id, points);
   return points;
 }
+// A locker stop is opt-in: ordinary commuters keep their existing route.
+// Traverse only horizontal corridors and vertical spines; the stop and the
+// advisory door are server assigned, never client-supplied action coordinates.
+function viaLocker(q,doors,elapsed,duration){
+  const {stop,...regular}=q;
+  const leave=1640+(q.commuter%40),outbound=elapsed>=leave;
+  const origin=outbound?stop:commuterPosition(regular,doors,1425,duration);
+  const goal=outbound?{x:doors[q.to-1],y:3}:stop;
+  let {x,y}=origin,steps=Math.floor(2*(elapsed-(outbound?leave:1425)));
+  function go(axis,target){
+    const distance=target-axis,n=Math.min(steps,Math.abs(distance));
+    steps-=n;return axis+Math.sign(distance)*n;
+  }
+  if(y>9&&y<22&&!(y>=13&&y<=17&&x>=-12&&x<=28))y=go(y,y<13?8:23);
+  if(y<=9||y>=22||y>=13&&y<=17){
+    const spine=spines.reduce((a,b)=>Math.abs(x-a)<Math.abs(x-b)?a:b);
+    const cross=y>=13&&y<=17?8:spine;
+    x=go(x,cross);y=go(y,goal.y);x=go(x,goal.x);
+  }
+  if(outbound&&x===goal.x&&y===goal.y&&steps)return {room:q.to,x:8,y:8};
+  return {room:0,x,y};
+}
 export function commuterPosition(q, doors, elapsed, duration) {
+  if(q.stop&&elapsed>=1425)return viaLocker(q,doors,elapsed,duration);
   const i = q.commuter,
     path = circuit(i, doors, q.from, q.to);
   const step = Math.floor(elapsed * (2 + (i % 3)));

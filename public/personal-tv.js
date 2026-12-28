@@ -125,7 +125,8 @@ export function mountPersonalTV(host,state,dialog){
   }
   const $=selector=>root.querySelector(selector);
   const {me,rooms,hall,doors}=state();
-  const school={rooms,hall,doors,me:{}};
+  // Notebook cuts have no historical wing. Do not fabricate locker numbers.
+  const school={rooms,hall,doors,me:{},lockers:state().ps0?.active?[]:undefined};
   const {date,episode,day}=makeDay(me);
   const sound=receiver($('.airVolume')), dial=$('#dial'), slider=$('#seek'), ad=$('.airAd');
   const canvas=$('canvas'),ctx=canvas.getContext('2d'),buf=document.createElement('canvas');

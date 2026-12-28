@@ -59,3 +59,8 @@ export function decide({ soul, options, period, tendencies }) {
     })
     .sort((a, b) => b.score - a.score)[0];
 }
+// Used by both avatar Auto and resident Auto before scoring a candidate.
+export function permits(soul,op){
+  if(op==='visit')return soul.walk;
+  return soul.social!=='Solo'&&(op==='talk'?soul.chat:op==='help'&&soul.help);
+}

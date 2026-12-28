@@ -96,8 +96,9 @@ if(privateGame)$('share-game').hidden=true;
 let realm=privateGame?'Eville':sessionStorage.getItem('school-universe')||'Eville';
 const campus=campusUI({state:()=>s,send,handset,btn,el,dialog,changeWorld,money:n=>(n/100).toFixed(2)+' USD equivalent'});
 function changeWorld(destination){
+  if(destination==='PS0'){sessionStorage.setItem('school-universe','PS0');location.assign('/');return}
   if(destination==='Eville'){
-    sessionStorage.removeItem('school-universe');location.reload();return;
+    sessionStorage.removeItem('school-universe');location.assign('/');return;
   }
   send('enterRealm',{destination},()=>{
     sessionStorage.setItem('school-universe',destination);location.reload();
@@ -108,13 +109,14 @@ const broadcast=broadcastUI({state:()=>s,send,stop,handset,btn,el,dialog,closeCo
 let queue = Promise.resolve();
 function send(op, args = {}, done) {
   const practice=!!s?.broadcast?.practice;
+  const psRevision=s?.ps0?.active?s.ps0.revision:undefined;
   busy++;
   queue = queue
     .then(async () => {
       const res = await fetch(privateGame?"play":"/play", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ op, ...args, realm, practice }),
+        body: JSON.stringify({ op, ...args, realm, practice, psRevision }),
       });
       if (!res.ok) {
         const message = await res.text();
@@ -235,6 +237,11 @@ function welcome() {
   if (s.me.account && !s.me.account.acknowledged) return;
   if (campus.inspect())return;
   if (nominated)return openNomination();
+  if(!privateGame && ['#nominations','#universes','#schoolverse'].includes(location.hash)){
+    phoneOpen=true;
+    if(location.hash==='#nominations')return schools();
+    return location.hash==='#universes'?campus.index():mySchools();
+  }
   if (location.hash === "#phone") return phone();
   if (!s.broadcast && s.me.mode === "AI") journal();
 }
@@ -480,7 +487,12 @@ function render() {
   const p = s.me;
   accountView(p.account);
   const label=$('campus-label');
-  label.hidden=!s.campus&&!privateGame;
+  label.hidden=!s.campus&&!privateGame&&!s.ps0?.active;
+  if(s.ps0?.active){
+    document.title=label.textContent='P.S. 0 Middle School';
+    $('clock').textContent='★ P.S. 0 MIDDLE';$('share-game').hidden=true;
+    label.onclick=mySchools;
+  }
   if(privateGame){
     document.title=label.textContent=s.privateSchool;
     label.onclick=()=>location.assign('./');
@@ -507,12 +519,14 @@ function render() {
   $("grade").textContent = gradeLabel(p.grade);
   $("status").textContent = modeLabel(p.mode);
 
-  $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : hallName(p));
+  $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : hallName(p))+(s.ps0?.active?` · Wing ${p.wing||1}`:'');
   $("hint").textContent =
     p.mode === "AI"
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
       : p.room ? 'Tap board · Exit ↓ HALL' : 'Drag to look · Tap to walk · Hold your avatar, then drag to steer';
   broadcast.receive();
+  if(s.ps0?.progress<1)nextPoll=0;
+  psClock.update(s);
 }
 function endConversation() {
   if (!conversation) return;
@@ -876,7 +890,7 @@ send();
 let nextPoll=0;
 setInterval(()=>{
   if(!s||document.hidden||busy||held||target||performance.now()<nextPoll)return;
-  nextPoll=performance.now()+(s.broadcast?.walking?300:1500);send();
+  nextPoll=performance.now()+(s.ps0?.progress<1?100:s.broadcast?.walking?300:1500);send();
 },150);
 document.addEventListener('visibilitychange',()=>{if(s&&!document.hidden&&!busy)send()});
 if (!privateGame && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
@@ -921,7 +935,7 @@ function handset(title,screen){
   show(title);
   dialog.dataset.handset=screen;
   const top=document.createElement('div');top.className='phoneTop';
-  if(screen==='launcher') el('span',privateGame?'PRIVATE':s.campus?.school||'EVILLE',top);
+  if(screen==='launcher') el('span',privateGame?'PRIVATE':s.ps0?.active?'P.S. 0':s.campus?.school||'EVILLE',top);
   else btn('All apps',phone,top);
   el('span','',top).className='speaker';
   dialog.prepend(top);
@@ -958,7 +972,7 @@ function wingName(x) {
 }
 function atLocker() {
   const {room,x,y,locker}=s.me;
-  return !room && x===locker.x && y===3;
+  return !(s.me.wing>1) && !room && x===locker.x && y===3;
 }
 // Each leg uses the same movement and collisions as a manual tap.
 function navigateTo(destination,row=3,known=null) {
@@ -1032,8 +1046,9 @@ function directory(full=false){
     if(source!==s){
       source=s;data=discoveries(s);
       note.textContent='You are here · '+(p.room?s.rooms[p.room]:hallName(p));
-      locker.disabled=!live;
-      locker.textContent=atLocker()?'Open my locker':'Walk to my locker';
+      if(p.wing>1)data.places=data.places.filter(v=>v.room!=='locker');
+      locker.disabled=!live||p.wing>1;
+      locker.textContent=p.wing>1?'Locker in Wing 1':atLocker()?'Open my locker':'Walk to my locker';
     }
     go.hidden=!selected||!live;
     go.disabled=selected?.room===p.room;
@@ -1052,6 +1067,18 @@ function backpack(){
   if(!items.length)el('p','Nothing in your bag yet.');
   el('h3',`Locker #${box.number} · ${wingName(box.x)}`);
   el('small',box.read?'Visit to move items or decorate.':'A folded note is waiting for you.');
+  if(s.ps0?.active){
+    btn('Campus wings',()=>{
+      handset('Cross Hall lift','app');
+      el('p','Your locker and scheduled classes are in Wing 1. Return to the center of Cross Hall to change wings.');
+      const p=s.me;
+      if(p.room||p.x!==8||p.y!==15){
+        btn('Walk to lift',()=>{dialog.close();navigateTo({x:8,y:15})});return;
+      }
+      for(let wing=1;wing<=6;wing++)btn('Wing '+wing,()=>send('wing',{wing},()=>dialog.close()));
+    });
+    if(s.me.wing>1)return;
+  }
   el('div','');lockerRoute();
 }
 function openLocker(){
@@ -1069,8 +1096,8 @@ function openLocker(){
       for(const look of [2,s.me.look,1]){
         const face=el('canvas','',photo);face.width=face.height=128;portrait(face,look);
       }
-      el('div',s.campus?`${s.campus.school} · Grade ${s.me.grade}`:`${s.privateSchool||'Eville'} · Grade 6`,photo);
-    }else el('span',item==='Star sticker'?'★':'◀ '+(s.privateSchool||s.campus?.school||'EVILLE'),inside);
+      el('div',s.campus?`${s.campus.school} · Grade ${s.me.grade}`:`${s.privateSchool||(s.ps0?.active?'P.S. 0':'Eville')} · Grade 6`,photo);
+    }else el('span',item==='Star sticker'?'★':'◀ '+(s.privateSchool||s.campus?.school||(s.ps0?.active?'P.S. 0':'EVILLE')),inside);
   }
   for(const theme of ['Blue','Mint','Coral','Plum']){
     const choice=btn(theme,()=>change({theme}));choice.disabled=theme===box.theme;
@@ -1228,6 +1255,17 @@ function familyThread(thread){
   input.oninput=()=>submit.disabled=input.readOnly||!input.value.trim();input.oninput();
   el('small','Saved in the game. Leave out personal details.',view).className='composeHint';
 }
+import {cards,clockPanel,highSchool} from './schoolverse.js';
+const psClock=clockPanel({el,btn,handset,send,paint,schools:mySchools,state:()=>s,dialog});
+function mySchools(){
+  handset('Schoolverse','app');
+  if(s.ps0?.active&&s.ps0.enabled)btn('God Mode',psClock.open).className='gold';
+  const leave=hash=>{sessionStorage.removeItem('school-universe');location.hash=hash;location.reload()};
+  cards({el,btn,state:s,changeWorld,
+    nominations:()=>s.ps0?.active?leave('nominations'):schools(),
+    universes:()=>s.ps0?.active?leave('universes'):campus.index(),
+    high:()=>highSchool({el,btn,handset,paint,schools:mySchools,dialog})});
+}
 function schools(selected=null){
   handset('Schoolverse','app');
   const wait=el('p','Loading nominations…');
@@ -1237,6 +1275,7 @@ function schools(selected=null){
 }
 function schoolList(rows,selected){
   handset('Schoolverse','app');
+  btn('My schools',mySchools);
   btn('School universes',campus.index).className='gold';
   el('small','Free interest poll · Not enrollment or proof of attendance. No school has authorized a virtual campus here.');
   const live=s.me.mode==='Live';
@@ -1329,8 +1368,12 @@ function phone(){
     app('Replay','#83ebec','M9 10H3V4M4 10A12 12 0 1 1 5 23M13 11L22 16L13 21Z',broadcast.replay);
   }
   if(s.guardian)app('My Children','#b9f9e5','M16 27L5 16C-3 5 12 0 16 10C20 0 35 5 27 16ZM12 16H20',()=>location.assign('./#children'));
-  if(!privateGame)app('Schoolverse','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',()=>schools());
-  if(!privateGame)app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',campus.billing);
+  if(!privateGame)app('Schoolverse','#fedf9e','M3 12L16 4L29 12H3ZM6 15V25M13 15V25M19 15V25M26 15V25M3 28H29',mySchools);
+  if(!privateGame)app('Billing','#abefe0','M6 3H26V29L21 26L16 29L11 26L6 29ZM11 10H21M11 16H21M11 22H16',s.ps0?.active?()=>{
+    handset('Billing','app');
+    el('p','Switch to Eville to manage billing. P.S. 0 time never changes account billing.');
+    btn('Switch to Eville',()=>changeWorld('Eville'));
+  }:campus.billing);
   if(!privateGame){
     app('TV','#ffce85','M3 9H29V27H3ZM9 3L16 9L23 3M22 14H24M22 20H24',watchTV);
     app('AdMe','#ff9cc7','M3 13H10L26 6V26L10 19H3ZM9 19L12 28H17L14 21M10 13V19',adMe);

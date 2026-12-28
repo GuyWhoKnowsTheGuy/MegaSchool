@@ -99,7 +99,7 @@ const { once } = require("node:events");
       console.log("QR decoded independently");
     }
     await host.locator('#close').tap();
-    await click(host,'Phone');await click(host,'Schoolverse');await click(host,'Nominate a school');
+    await click(host,'Phone');await click(host,'Schoolverse');await click(host,'Nominations');await click(host,'Nominate a school');
     await host.getByLabel('Official school name').fill('North Star High School');
     await host.getByLabel('City or town').fill('Evanston');await host.getByLabel('State or region').fill('Illinois');
     await click(host,'Submit nomination');

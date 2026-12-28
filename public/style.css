@@ -673,6 +673,16 @@ main:has(#play.closedSchool) #error:empty{display:none}
  #play:has(#broadcast:not([hidden])) #hint{font-size:11px}
  #play:has(#broadcast:not([hidden])) #lecture{font-size:12px}
 }
+#content .schoolCard{background:#272145;border:1px solid #706698;border-radius:15px;overflow:hidden;margin:10px 0;padding:0 10px 11px;display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;font:600 13px/1.35 system-ui;color:#d4cdfb;gap:3px 5px}
+.schoolCard canvas{image-rendering:pixelated;width:calc(100% + 20px);margin:0 -10px 6px;grid-column:1/-1}
+#content .schoolCard h3{font:800 16px/1.2 system-ui;color:#fff5d9;margin:0;text-align:left}
+#content .schoolCard :is(b,button){grid-column:2;grid-row:2/4;font:800 13px system-ui;color:#69edbb;margin:0;padding:10px 8px}
+#content .schoolCard button{background:#ffdc80;color:#261f49;border:none;box-shadow:0 3px #b77450;border-radius:10px;min-height:40px;text-shadow:none}
+#content .psPanel{font:600 14px/1.4 system-ui;color:#faeed3}
+#content .psPanel :is(input,select,progress,canvas,small){display:block;width:100%;max-width:100%;margin:8px 0;image-rendering:pixelated}
+#content .psPanel :is(input,select,button){min-height:42px;font:700 14px system-ui;padding:8px;border-radius:9px}
+#content .psPanel button{margin:4px 4px 4px 0}
+#content .psPanel [hidden]{display:none}
 /* Guest station and handset receiver */
 #entry {padding:10px;max-height:calc(100dvh - 100px - 2 * env(safe-area-inset-bottom))}
 #entry form {width:100%;border:none;box-shadow:none;padding:8px}

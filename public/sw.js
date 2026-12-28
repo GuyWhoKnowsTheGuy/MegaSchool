@@ -2,7 +2,7 @@ const shell = [
   "/",
   "/personal-tv.js", "/receiver.css", "/spots.js", "/air.js", "/app.js", "/traffic.js", "/broadcast.js", "/station.js",
   "/halls.js", "/fed.js", "/lease.js", "/silver.js",
-  "/campus.js",
+  "/campus.js", "/schoolverse.js",
   "/eligibility.js",
   "/art.js",
   "/pilot.js",

@@ -41,7 +41,7 @@ export function schoolMind(p,b){
     return think(p,b,m,'arrival','anticipation',`I hope I get some time for ${p.soul.interest} today.`,`Time for ${p.soul.interest}?`);
   }
   if(m.lunch && b.second>=lunch.end)return think(p,b,m,'after','relief',releaseLunch(m),'Past the lunch bell');
-  if(slot.room!==p.room || slot.type!=='class')return false;
+  if(slot.room!==p.room || slot.type!=='class' || (p.wing??1)!==1)return false;
   if(slot.name==='Homeroom' && !m.seen.seat && !m.seen.focus){
     if(familiar)return think(p,b,m,'focus','anticipation',`I wonder if I’ll see ${familiar} at lunch. Should I say hi first?`,`Will I see ${familiar}?`);
     const worry=lunchConcern(p,m);
