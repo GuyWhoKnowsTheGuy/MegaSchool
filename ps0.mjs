@@ -41,7 +41,7 @@ function nextStep(line){
 }
 const active=book=>book.lines[book.active];
 const target=(line,now)=>line.trip?.to??(line.anchor?Math.max(line.time,line.anchor.at+1000*Math.floor((now-line.anchor.wall)/1000)):line.time);
-const clockFields={unlock:['key'],lock:[],bell:[],day:[],week:[],set:['date'],pause:[],resume:[],save:[],reset:[],switch:['index'],restore:['index']};
+const clockFields={unlock:['key'],lock:[],bell:[],day:[],week:[],set:['date'],pause:[],resume:[],save:[],live:[],reset:[],switch:['index'],restore:['index']};
 export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
   const campuses=schools(engine.npcs(0),engine.school.doors);
   const students=studentStore(db,campuses,engine);
@@ -83,12 +83,18 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     try{students.flush(owner,active(book));save.run(owner,JSON.stringify(book))}
     catch(e){faults.add(owner);live.delete(owner);throw e}
   }
-  function fresh(profile,now){
-    const world=engine.fresh(profile,genesis,now);
+  function fresh(profile,now,time,anchor){
+    // Enrollment starts here, not months ago. Align both cameras to the
+    // server's whole second; no pre-enrollment student decisions to replay.
+    const world=engine.fresh(profile,time,now);
     if(!hosted)share(world.players[0],profile);
-    const line={time:genesis,world,anchor:enabled?null:{wall:now,at:genesis},history:[]};
+    const line={time,world,anchor,history:[]};
     students.context(profile.auth,line);
     remember(profile.auth,line);return line;
+  }
+  function liveStart(profile,now){
+    const time=Math.floor(now/1000)*1000;
+    return fresh(profile,now,time,{wall:time,at:time});
   }
   function run(owner,book,now,budget){
     const line=active(book),to=target(line,now);
@@ -141,8 +147,11 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     if(action==='restore'){
       branch(structuredClone(select(book.saves)));return;
     }
+    // Legacy journals cannot distinguish an initial pause from an explicit
+    // pause. Only a privileged choice starts a new live branch.
+    if(action==='live'){branch(liveStart(profile,now));return}
     if(action==='reset'){
-      branch(fresh(profile,now));return;
+      branch(fresh(profile,now,genesis,null));return;
     }
     if(action==='switch'){
       select(book.lines);line.anchor=null;book.active=a.index;return;
@@ -166,6 +175,11 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     check(to>=genesis&&to<=time+31*DAY,'Start Aug 24, 2026 at 7:30 AM Chicago time or later. Travel at most 31 days ahead.');
     if(to<time){
       const history=line.history.filter(v=>v.time<=to),frame=history.at(-1);
+      // Before this timeline's admission there are no past decisions.
+      if(!frame){
+        check(line.history[0]?.time>to);
+        branch(fresh(profile,now,to,line.anchor?{wall:now,at:to}:null));return;
+      }
       const world=JSON.parse(read.get(owner,frame.id).body);
       branch({history,world,time:frame.time,anchor:null,trip:{from:frame.time,to,running:!!line.anchor}});
       return;
@@ -205,7 +219,7 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     }
     let book=live.get(owner);
     if(!book){
-      book={active:0,lines:[fresh(profile,now)],saves:[]};
+      book={active:0,lines:[liveStart(profile,now)],saves:[]};
       persist(owner,book);live.set(owner,book);
     }
     if(a.op||practice)check(a.psRevision===undefined||a.psRevision===(book.revision??0),

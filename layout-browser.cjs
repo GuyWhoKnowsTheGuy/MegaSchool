@@ -10,6 +10,7 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  const post=async data=>{const r=await p.request.post(origin+'/play',{headers:{origin},data});assert.equal(r.status(),200);return r.json()};
  const clock=(action,args={})=>post({realm:'PS0',op:'psClock',action,...args});
  await post({op:'enroll',adult:true,eligibilityVersion:1,name:'Fern',look:1,invite:'fixture'});await post({op:'ackRegistration'});
+ assert((await clock('unlock',{key:secret})).ps0.running);await clock('pause');await clock('reset');await clock('lock');
  await p.goto(origin);await p.evaluate(()=>sessionStorage.setItem('school-universe','PS0'));await p.reload();await p.locator('#campus-label').waitFor();
  const shot=name=>process.env.PS_SHOTS&&p.screenshot({path:require('node:path').join(process.env.PS_SHOTS,'layout-'+name+'.png')});
  const layout=async(w,h)=>{await p.setViewportSize({width:w,height:h});await p.waitForTimeout(250);await shot(w);

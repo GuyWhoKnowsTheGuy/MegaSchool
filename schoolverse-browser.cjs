@@ -14,6 +14,12 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  const shot=name=>process.env.PS_SHOTS&&p.screenshot({path:require('node:path').join(process.env.PS_SHOTS,name+'.png')});
  const post=async(data,url='/play',client=p.request)=>client.post(origin+url,{headers:{origin},data});
  for(const data of [{op:'enroll',adult:true,eligibilityVersion:1,name:'Fern',look:1,invite:'fixture'},{op:'ackRegistration'}])assert.equal((await post(data)).status(),200);
+ const control=async action=>{
+   const res=await post({realm:'PS0',op:'psClock',action,...(action==='unlock'?{key:'fixture-only-not-a-real-key'}:{})});
+   assert.equal(res.status(),200);return (await res.json()).ps0;
+ };
+ // Preserve the live timeline at index zero; replay the arrival journey on a paused branch.
+ assert((await control('unlock')).running);await control('pause');await control('reset');await control('lock');
  await p.goto(origin);await p.locator('#bag').tap();await tap('Schoolverse');
  await p.getByText('P.S. 0 Middle School',{exact:true}).waitFor();
  assert.equal(await p.locator('.schoolCard canvas').count(),3);
@@ -94,7 +100,7 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  await tap('Next school day');await at('2026-08-25 08:00:00');
  await tap('Next week');await p.waitForFunction(()=>{const p=document.querySelector('#psProgress');return p&&!p.hidden&&p.value>.05&&p.value<1},null,{timeout:45000});await shot('main-progress');await at('2026-09-01 08:00:00');
  await p.locator('#psDate').fill('2026-08-24T08:10');await tap('Set time');await at('2026-08-24 08:10:00');
- await p.locator('#psLines').selectOption('1');await tap('Switch timeline');await at('2026-09-01 08:00:00');
+ await p.locator('#psLines').selectOption('2');await tap('Switch timeline');await at('2026-09-01 08:00:00');
  await tap('Restore');await at('2026-08-24 07:30:00');await tap('Reset');
  await p.evaluate(async()=>{
    const {episodeArt}=await import('/art.js'),original=episodeArt.bg;
@@ -108,7 +114,7 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  await p.locator('#psDate').fill('2026-08-24T17:20');await tap('Set time');await at('2026-08-24 17:20:00');
  await p.locator('#personalTV #caption').filter({hasText:'Reed'}).waitFor({state:'attached'});
  await p.locator('#personalTV #chapters button').filter({hasText:'Helping Pico'}).waitFor({state:'attached'});
- await p.locator('#psLines').selectOption('4');await tap('Switch timeline');
+ await p.locator('#psLines').selectOption('5');await tap('Switch timeline');
  await p.locator('#username').filter({hasText:'Fern'}).waitFor();
  await p.locator('#personalTV #caption').filter({hasText:'Fern'}).waitFor({state:'attached',timeout:2500});
  await tap('Lock');await tap('My schools');await observe();await highAt('17:20:00');await p.getByText(/Off air.*07:30/i).waitFor();await shot('hs-closed');await tap('My schools');

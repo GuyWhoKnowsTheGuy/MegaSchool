@@ -8,18 +8,75 @@ import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 const secret='fixture-only-not-a-real-key',start=Date.parse('2026-08-24T12:30Z');
 const enroll={op:'enroll',adult:true,eligibilityVersion:1,name:'Fern',look:1,invite:'fixture'};
-function setup(path=':memory:',session){
- let now=start;
+function setup(path=':memory:',session,now=start,operator=secret){
  const g=open(path,'fixture',now,undefined,{},true);
  const key=session||g.act('',enroll,now).key;
  const home=(a={})=>g.act(key,a,now).state;
  if(!session)home({op:'ackRegistration'});
- const d=g.localCampus(district,secret);
+ const d=g.localCampus(district,operator);
  const play=(a={})=>d.play(key,a,now);
  const control=(action,args={})=>play({op:'psClock',action,...args}).ps0;
  const finish=()=>{let n=0;while(d.tick(now))assert(++n<5000);return play()};
  return {key,home,play,control,finish,tick:()=>d.tick(now),unlock:()=>control('unlock',{key:secret}),away:n=>now+=n,close:g.close};
 }
+test('new districts follow the current Chicago second without pre-enrollment turns, with or without a key',t=>{
+ for(const operator of [secret,null]){
+   const now=Date.parse('2026-12-28T14:05:59.975Z');
+   const {play,control,away,finish,close}=setup(':memory:',null,now,operator);t.after(close);
+   const first=play();assert.equal(first.ps0.running,true);
+   assert.equal(first.ps0.stamp,'2026-12-28T08:05:59');assert.equal(first.ps0.progress,1);
+   assert.equal(first.ps0.time,first.evilleTime);assert(first.broadcast.open);assert(first.tick<48);
+   assert.equal(first.ps0.enabled,!!operator);assert.throws(()=>control('pause'));
+   away(25);assert.equal(play({op:'psHigh'}).stamp,'2026-12-28T08:06:00');
+   away(3600000);const later=finish();assert.equal(later.ps0.stamp,'2026-12-28T09:06:00');
+   assert.equal(later.tick-first.tick,Math.floor(96*48/570)-Math.floor(36*48/570));assert.equal(play({op:'psHigh'}).stamp,later.ps0.stamp);
+ }
+});
+test('restart across the fall clock change processes exactly the student decisions since admission',t=>{
+ const path=mkdtempSync(tmpdir()+'/ps0-dst-')+'/journal';
+ const friday=Date.parse('2026-10-30T21:40Z'),monday=Date.parse('2026-11-02T13:42Z');
+ const first=setup(path,null,friday);assert.equal(first.play().ps0.stamp,'2026-10-30T16:40:00');first.close();
+ const next=setup(path,first.key,monday);t.after(next.close);
+ const state=next.finish();assert.equal(state.ps0.stamp,'2026-11-02T07:42:00');
+ assert.equal(next.play({op:'psHigh'}).stamp,state.ps0.stamp);
+ next.unlock();next.control('pause');
+ const db=new DatabaseSync(path,{readOnly:true});t.after(()=>db.close());
+ const lives=JSON.parse(db.prepare('SELECT body FROM ps0_lives ORDER BY id DESC LIMIT 1').get().body);
+ // Friday's final turn, Monday's opening turn and the first 11m53s boundary.
+ assert.equal(lives.length,1385);assert(lives.every(q=>q.turns===3));
+});
+test('a jump before enrollment creates a clean branch at arrival, retaining the live future',t=>{
+ const now=Date.parse('2026-12-28T14:05:59.975Z');
+ const {play,unlock,control,away,finish,close}=setup(':memory:',null,now);t.after(close);
+ unlock();play({op:'rename',name:'Future'});control('save');
+ const past=control('set',{date:'2026-08-24T07:30'});
+ assert.equal(past.stamp,'2026-08-24T07:30:00');assert.equal(past.running,true);
+ assert.equal(play().me.name,'Fern');away(1000);assert.equal(finish().ps0.stamp,'2026-08-24T07:30:01');
+ control('switch',{index:0});assert.equal(play().me.name,'Future');assert.equal(play().ps0.running,false);
+ const earlier=control('set',{date:'2026-11-26T15:00'});
+ assert.equal(earlier.stamp,'2026-11-26T15:00:00');assert.equal(earlier.running,false);
+ assert.equal(play().broadcast.open,false);assert.equal(play().tick,0);
+ control('restore',{index:0});assert.equal(play().me.name,'Future');
+});
+test('legacy default and deliberate genesis pauses are indistinguishable: only the operator can branch live',()=>{
+ const path=mkdtempSync(tmpdir()+'/legacy-clock-')+'/journal';
+ const old=setup(path);old.play();old.close();
+ // Pre-change default journal: null anchor, no record of pause intent.
+ const db=new DatabaseSync(path);
+ db.exec("UPDATE ps0_main SET body=json_set(body,'$.lines[0].anchor',NULL)");
+ const journal=()=>db.prepare('SELECT body FROM ps0_main').get().body;
+ const original=journal(),now=Date.parse('2026-12-25T18:00Z');
+ const current=setup(path,old.key,now);
+ assert.equal(current.play().ps0.running,false);assert.equal(current.tick(),false);
+ assert.throws(()=>current.control('live'));assert.equal(journal(),original);
+ current.unlock();const next=current.control('live');
+ assert(next.running);assert.equal(next.stamp,'2026-12-25T12:00:00');assert.equal(current.play().broadcast.open,false);
+ assert.deepEqual(JSON.parse(journal()).lines[0],JSON.parse(original).lines[0]);
+ current.control('pause');current.close();db.close();
+ const later=setup(path,old.key,now+31*86400000);
+ assert.equal(later.finish().ps0.stamp,next.stamp);later.unlock();
+ assert.equal(later.control('switch',{index:0}).stamp,'2026-08-24T07:30:00');later.close();
+});
 test('same ordinary screen data, classmates, movement, family and wallet; only aspirations cross',()=>{
  const {home,play,close}=setup();
  const initial=home(),p=play();assert.equal(p.me.grade,6);assert.equal(p.ps0.active,true);
@@ -37,7 +94,7 @@ test('same ordinary screen data, classmates, movement, family and wallet; only a
 });
 test('authorized travel runs actual attendance, Auto, calls and intervening school ticks; paused stays paused',()=>{
  const {control,finish,play,unlock,away,close}=setup();
- assert.throws(()=>control('week'));assert.throws(()=>control('unlock',{key:'bad'}));assert.equal(unlock().god,true);
+ assert.throws(()=>control('week'));assert.throws(()=>control('unlock',{key:'bad'}));assert.equal(unlock().god,true);control('pause');
  play({op:'mode',mode:'AI'});play({op:'thought',text:'Today is the day'});
  const trip=control('week');assert(trip.progress<1);assert.throws(()=>play({op:'move',dx:1,dy:0}));
  const end=finish();assert.equal(end.ps0.stamp,'2026-08-31T07:30:00');assert.equal(end.tick,240);
@@ -131,7 +188,8 @@ import {commuterPosition} from './public/traffic.js';
 test('read-only high school has independent grades and actual scheduled commutes, not middle-school copies',()=>{
  const {play,control,finish,unlock,close}=setup();
  const observe=(follow,init=false)=>play({op:'psHigh',follow,init});
- const before=play(),first=observe(undefined,true);
+ const before=play();assert(observe().running);unlock();control('pause');control('lock');
+ const first=observe(undefined,true);
  assert.equal(first.roster.length,825);assert.equal(first.running,false);
  assert.deepEqual([...new Set(first.roster.map(q=>q.grade))],[9,10,11,12]);
  for(const key of ['id','name']){
@@ -163,7 +221,7 @@ test('legacy district journals replay identical high-school scenes on rewind, sw
  const path=mkdtempSync(tmpdir()+'/hs-')+'/state.db';
  const {key,play,control,finish,unlock,away,close}=setup(path);
  const observe=ctx=>ctx({op:'psHigh',follow:'hs-303',init:true});
- unlock();control('set',{date:'2026-08-24T08:16:05'});finish();control('save');
+ unlock();control('pause');control('set',{date:'2026-08-24T08:16:05'});finish();control('save');
  const passing=observe(play);assert.equal(passing.period,'Passing period');
  control('resume');away(1000);finish();const moved=observe(play);assert.notDeepEqual(moved.focus,passing.focus);
  assert.deepEqual({room:moved.focus.room,x:moved.focus.x,y:moved.focus.y},commuterPosition(moved.focus,passing.school.doors,66,300));
@@ -235,7 +293,7 @@ for(const op of ['attend','observe'])test(`${op} resumes the home route from a d
  assert.equal(s.me.log.filter(e=>e.type==='Attendance').length,1);
 });
 test('exploring a matching room in another wing is not attending class',t=>{
- const {play,unlock,control,finish,away,close}=setup();t.after(close);play();unlock();
+ const {play,unlock,control,finish,away,close}=setup();t.after(close);play();unlock();control('pause');
  control('bell');finish();const s=play({op:'wing',wing:6});
  const room=s.broadcast.schedule[s.broadcast.index].room,door=s.doors[room-1];
  const step=(dx,dy)=>{away(100);play({op:'move',dx,dy})};

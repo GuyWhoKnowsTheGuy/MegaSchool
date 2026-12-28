@@ -57,10 +57,19 @@ const {DatabaseSync}=require('node:sqlite');
     await a.locator('#content').getByRole('button',{name:'Observe',exact:true}).tap();
     await a.locator('#highSearch:enabled').waitFor();
     assert.equal(await a.locator('#highSearch').getAttribute('data-count'),'825');
+    await a.locator('#highTime').filter({hasText:'1:1'}).waitFor();
+    const firstStamp=await a.innerText('#highTime');
+    await a.waitForFunction(old=>document.querySelector('#highTime').innerText!==old,firstStamp);
+    // The quick clock is available during school hours only. Start its fixture at arrival.
+    assert.equal(await a.evaluate(async()=> (await fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({realm:'PS0',op:'psClock',action:'reset'})})).status),200);
+    await a.locator('#highTime').filter({hasText:'Paused'}).waitFor();
     await tap(a,'My schools');await tap(a,'Switch');await a.locator('#campus-label').filter({hasText:'P.S. 0'}).waitFor();
     await a.locator('#clock').tap();await tap(a,'Resume 1:1');await a.locator('#clock').filter({hasText:'1:1'}).waitFor();
     await a.locator('#clock').tap();await tap(a,'Pause');await a.locator('#clock').filter({hasText:'Paused'}).waitFor();
     await a.locator('#bag').tap();await tap(a,'Schoolverse');await tap(a,'God Mode');
+    const paused=await a.innerText('#psStamp');await a.waitForTimeout(1300);assert.equal(await a.innerText('#psStamp'),paused);
+    await tap(a,'New live timeline');await a.locator('#psStamp').filter({hasText:'1:1'}).waitFor();
     await tap(a,'Save checkpoint');await a.locator('#psSaves option').first().waitFor({state:'attached'});
     assert.equal(await a.getByLabel('Local key').count(),0);assert.equal(await a.getByText('Lock',{exact:true}).count(),0);
     await shot(a,'chief-clock');

@@ -56,7 +56,9 @@ test('authenticated appointments, exclusive district continuity and isolation',a
   const act=async(cookie,data)=>{const r=await ps(cookie,data);assert.equal(r.status,200);assert(!r.cookie);return r.json()};
   const clock=(cookie,action,args)=>act(cookie,{op:'psClock',action,...args});
   const first=await act(a);assert(first.ps0.god);assert.notEqual(first.me.name,'TestOak');
-  assert(!first.ps0.running);assert.notEqual(first.me.soul.goal,'Connect');
+  assert(first.ps0.running);assert.notEqual(first.me.soul.goal,'Connect');
+  assert((await act(a,{op:'psHigh'})).running);
+  await clock(a,'pause');await clock(a,'reset'); // Monday arrival for the Pico encounter.
   await act(a,{op:'soul',soul:{...first.me.soul,goal:'Explore'}});
   assert.equal((await play(a)).json().me.soul.goal,'Connect');
   assert.equal((await ps(a,{op:'psClock',action:'unlock',key:'fixture-never-unlock'})).status,403);

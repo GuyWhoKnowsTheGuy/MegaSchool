@@ -133,12 +133,12 @@ export function clockPanel({el,btn,handset,send,paint,schools,state,dialog,show}
     btn('Resume 1:1',()=>action(state().ps0.running?'pause':'resume'),panel).id='psRun';
     const date=field('input','Date','Chicago date and time');date.type='datetime-local';date.step=1;date.value=ps.target;date.min='2026-08-24T07:30';
     btn('Set time',()=>action('set',{date:date.value}),panel);
-    add('small','Help','Going back, restoring or resetting starts another timeline. Existing futures stay saved. Travel up to 31 days ahead.');
+    add('small','Help','New live timeline starts fresh now. Reset starts paused on Aug 24, 2026. Both keep old timelines, as do rewind and restore. Travel up to 31 days ahead.');
     const lines=field('select','Lines','Timelines');
     btn('Switch timeline',()=>action('switch',{index:Number(lines.value)}),panel);
     button('Save checkpoint','save');const saves=field('select','Saves','Checkpoints');
     btn('Restore',()=>action('restore',{index:Number(saves.value)}),panel).id='psRestore';
-    button('Reset','reset');if(!ps.hosted)button('Lock','lock');
+    button('New live timeline','live');button('Reset','reset');if(!ps.hosted)button('Lock','lock');
     add('h3','Observe','Observe middle school');
     followStudents({el,btn,paint,schools,dialog,panel,middle:true});update(state());
   }
