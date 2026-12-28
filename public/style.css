@@ -684,6 +684,20 @@ main:has(#play.closedSchool) #error:empty{display:none}
 #content .psPanel :is(input,select,button){min-height:42px;font:700 14px system-ui;padding:8px;border-radius:9px}
 #content .psPanel button{margin:4px 4px 4px 0}
 #content .psPanel [hidden]{display:none}
+#clock[role=button]{cursor:pointer;touch-action:manipulation;border-radius:8px;outline-offset:3px}
+#clock[role=button] .calendar::after{content:' ▾';color:#91efda}
+#clock[role=button]:is(:hover,:focus-visible){box-shadow:0 0 0 4px #91efda27}
+dialog:has(#quickTime){width:min(91vw,365px);padding:18px}
+#quickTime{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;clear:both}
+#quickTime p{grid-column:1/-1;margin:6px 0 10px;font:500 15px/1.5 system-ui;color:#eee8ff}
+#content #quickTime button{min-height:46px;margin:0;padding:8px;touch-action:manipulation}
+#content .psPanel input[type=search]{font-size:16px;background:#211c38;color:#fff6da;border:1px solid #9886c2;touch-action:manipulation}
+#content .psPanel input[type=search]::placeholder{color:#cbc3e2;font:500 13px system-ui}
+#content .psPanel .studentHits{padding:4px;margin:-4px 0 10px;max-height:min(32dvh,240px);overflow-y:auto;background:#211d38;border:1px solid #9287bf;border-radius:12px;box-shadow:0 5px 12px #120c274d;overscroll-behavior:contain}
+#content .psPanel .studentHits button{display:block;margin:0;width:100%;min-height:50px;box-shadow:none;border:none;background:transparent;text-align:left;touch-action:pan-y;overflow-wrap:anywhere}
+#content .psPanel .studentHits button:is(:hover,:focus-visible){background:#483c6c}
+#content .psPanel .studentHits button span{display:block;font:500 12px system-ui;color:#97e6d9;margin-top:2px}
+#content .psPanel .studentHits small{padding:0 8px}
 /* Guest station and handset receiver */
 #entry {padding:10px;max-height:calc(100dvh - 100px - 2 * env(safe-area-inset-bottom))}
 #entry form {width:100%;border:none;box-shadow:none;padding:8px}

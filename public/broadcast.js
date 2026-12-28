@@ -325,7 +325,7 @@ export function broadcastUI({
       dial.querySelector('.hours').textContent=digits.slice(0,-3);
       dial.querySelector('.seconds').textContent=digits.slice(-3);
       dial.querySelector('.meridian').textContent=' '+meridian;
-      const mode=data.practice?'Practice':!s.ps0?.active?'':s.ps0.progress<1?'Advancing':!s.ps0.running?'Ⅱ Paused':'';
+      const mode=data.practice?'Practice':!s.ps0?.active?'':s.ps0.progress<1?'Advancing':!s.ps0.running?'Ⅱ Paused':'Live 1:1';
       dial.querySelector('.calendar').textContent=dayLabel(data.date)+(mode?' · '+mode:' · CT');
       dial.querySelector('.periodName').textContent=s.period;
     }else dial.textContent=`${clock} CT · ${s.period}`;

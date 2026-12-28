@@ -1,8 +1,8 @@
 // AGPL-3.0-only
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{once}=require('node:events');
-const origin='http://127.0.0.1:4396';
-const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fetch=async()=>{throw Error(%22offline%22)}','server.mjs'],{env:{...process.env,PORT:'4396',SCHOOL_DB:':memory:',SCHOOL_PUBLIC_HOST:'',SCHOOL_INVITE:'fixture',SCHOOL_PREVIEW:'1',SCHOOL_REALTIME:'1',SCHOOL_PS0_KEY:'fixture-only-not-a-real-key'},stdio:['ignore','pipe','inherit']});
+const origin='http://127.0.0.1:4458';
+const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fetch=async()=>{throw Error(%22offline%22)}','server.mjs'],{env:{...process.env,PORT:'4458',SCHOOL_DB:':memory:',SCHOOL_PUBLIC_HOST:'',SCHOOL_INVITE:'fixture',SCHOOL_PREVIEW:'1',SCHOOL_REALTIME:'1',SCHOOL_PS0_KEY:'fixture-only-not-a-real-key'},stdio:['ignore','pipe','inherit']});
 (async()=>{
  let browser;
  try{
@@ -21,15 +21,23 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  const schoolTime=(await (await post({})).json());assert.equal(schoolTime.evilleTime,schoolTime.time);
  const observe=async()=>{
    await p.locator('#content').getByRole('button',{name:'Observe',exact:true}).tap();
-   await p.locator('#highFollow option').first().waitFor({state:'attached',timeout:4000});
+   await p.locator('#highSearch:enabled').waitFor({timeout:4000});
  };
  const highAt=stamp=>p.locator('#highTime').filter({hasText:stamp}).waitFor();
  await shot('schools');await observe();await highAt('Paused');
- assert.equal(await p.locator('#highFollow option').count(),825);
- await p.locator('#highSearch').fill('Ivy Bell');assert.equal(await p.locator('#highFollow option').count(),1);
- await p.locator('#highFollow').selectOption('hs-401');await p.locator('#highFocus').filter({hasText:'Ivy Bell · Grade 12'}).waitFor();
+ const pick=async(prefix,term,expected)=>{
+   const input=p.locator('#'+prefix+'Search'),hits=p.locator('#'+prefix+'Results button');
+   const original=await p.locator('#'+prefix+'Focus').textContent();
+   await input.fill('no-such-student');assert.equal(await hits.count(),0);
+   await input.fill(term);assert(await hits.count()>0&&await hits.count()<=8);
+   assert.equal(await p.locator('#'+prefix+'Focus').textContent(),original);
+   const match=hits.filter({hasText:expected}).first();assert.match(await match.innerText(),/Grade \d+ · Locker #\d+/);
+   if(term==='Ivy')await shot('suggestions');await match.tap();await p.locator('#'+prefix+'Results').waitFor({state:'hidden'});
+ };
+ assert.equal(await p.locator('#highFollow').count(),0);assert.equal(await p.locator('#highSearch').getAttribute('data-count'),'825');
+ await pick('high','Ivy',/Ivy Bell/);await p.locator('#highFocus').filter({hasText:'Ivy Bell · Grade 12'}).waitFor();
  await shot('hs-eville');
- await p.locator('#highSearch').fill('#825');await p.locator('#highPlace').filter({hasText:'Locker #825'}).waitFor();
+ await pick('high','#825',/#825/);await p.locator('#highPlace').filter({hasText:'Locker #825'}).waitFor();
  assert.match(await p.locator('#highFocus').innerText(),/Grade 12/);await shot('hs-825');
  await tap('My schools');await tap('Nominations');await p.getByPlaceholder('School, city or region').waitFor();
  await tap('My schools');await p.getByText('P.S. 0 Middle School',{exact:true}).waitFor();
@@ -60,7 +68,7 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  await p.getByLabel('Local key').fill('fixture-only-not-a-real-key');await tap('Unlock');
  const at=stamp=>p.locator('#psStamp').filter({hasText:stamp}).waitFor({timeout:120000});
  await tap('Resume 1:1');await tap('My schools');await observe();await highAt('1:1');
- await p.locator('#highFollow').selectOption('hs-202');await p.locator('#highFocus').filter({hasText:'Vera Snow'}).waitFor();
+ await pick('high','Vera Snow',/Vera Snow/);await p.locator('#highFocus').filter({hasText:'Vera Snow'}).waitFor();
  // A commuter should move with the school's traffic between server samples.
  const snapshots=await p.evaluate(async()=>{
    const seen=new Set(),now=performance.now();
@@ -71,14 +79,14 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  const {tile,old}=await p.locator('#highScene').evaluate(c=>({tile:c.dataset.pose,old:c.toDataURL()}));assert(tile);
  const frame=()=>p.locator('#highScene').evaluate(c=>c.toDataURL());
  await p.waitForFunction(t=>document.querySelector('#highScene').dataset.pose!==t,tile,{timeout:5000});
- assert.notEqual(await frame(),old);assert.equal(await p.locator('#highFollow').inputValue(),'hs-202');await shot('hs-live');
+ assert.notEqual(await frame(),old);assert.match(await p.locator('#highFocus').innerText(),/Vera Snow/);await shot('hs-live');
  await tap('My schools');await tap('God Mode');await tap('Pause');await p.getByRole('button',{name:'Resume 1:1'}).waitFor();
  await p.locator('#psDate').fill('2026-08-24T07:30');await tap('Set time');await at('2026-08-24 07:30:00');
  await tap('Save checkpoint');await p.locator('#psSaves option').first().waitFor({state:'attached'});
  assert.match(await p.locator('#psAdmission').innerText(),/561 students including you · 560 classmates to follow/);
- assert.equal(await p.locator('#psWatch option').count(),560);await p.locator('#psSearch').fill('Pico');
- await p.locator('#psWatch').selectOption('Pico');await p.locator('#psFocus').filter({hasText:'Pico'}).waitFor();await p.locator('#psScene').scrollIntoViewIfNeeded();await shot('main-watch');
- await p.locator('#psSearch').fill('#561');await p.locator('#psPlace').filter({hasText:'Wing 6'}).waitFor();
+ assert.equal(await p.locator('#psWatch').count(),0);assert.equal(await p.locator('#psSearch').getAttribute('data-count'),'560');
+ await pick('ps','Pico',/Pico/);await p.locator('#psFocus').filter({hasText:'Pico'}).waitFor();await p.locator('#psScene').scrollIntoViewIfNeeded();await shot('main-watch');
+ await pick('ps','#561',/#561/);await p.locator('#psPlace').filter({hasText:'Wing 6'}).waitFor();
  await p.locator('#psDate').fill('2026-08-24T07:56:40');await tap('Set time');await at('2026-08-24 07:56:40');
  await p.locator('#psTime').filter({hasText:'07:56:40'}).waitFor();await p.locator('#psScene').scrollIntoViewIfNeeded();await shot('locker-561');
  await tap('Next bell');await at('2026-08-24 08:00:00');

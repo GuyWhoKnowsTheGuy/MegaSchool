@@ -1277,7 +1277,7 @@ function familyThread(thread){
   el('small','Saved in the game. Leave out personal details.',view).className='composeHint';
 }
 import {cards,clockPanel,highSchool} from './schoolverse.js';
-const psClock=clockPanel({el,btn,handset,send,paint,schools:mySchools,state:()=>s,dialog});
+const psClock=clockPanel({el,btn,handset,send,paint,schools:mySchools,state:()=>s,dialog,show});
 function mySchools(){
   handset('Schoolverse','app');
   if(s.ps0?.active&&s.ps0.enabled)btn('God Mode',psClock.open).className='gold';

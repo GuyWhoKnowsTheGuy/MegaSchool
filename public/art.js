@@ -336,6 +336,62 @@ function renderFloor(s,p,offset,top,width,height,open,memory){
   return hits;
 }
 
+// Decorative masonry only. Neither the pattern nor its placement samples the
+// school map: the same shadow continues behind walls and beyond eyesight.
+let masonry;
+function wall(left,top,width,height){
+  if(!masonry){
+    const tile=layer(96),g=c;c=tile;
+    r(0,0,96,96,'#211e35');
+    for(let j=0;j<6;j++)for(let i=-1;i<2;i++){
+      const x=i*48+(j%2)*24,y=j*16;
+      r(x,y,47,15,(i+j)%2?'#302946':'#2e2842');
+      r(x+1,y,45,1,'#3b3250');r(x+2,y+2,9,1,'#39314d');
+    }
+    c=g;masonry=c.createPattern(tile.canvas,'repeat');
+  }
+  c.fillStyle=masonry;c.fillRect(left,top,width,height);
+}
+
+// Continue the cutaway above the board and below the exit. Everything is
+// anchored in room pixels, including when the camera pans past the scene.
+function roomFrame(top,bottom){
+  if(top<0){
+    const depth=Math.ceil(-top);
+    r(0,-depth,408,depth,'#826579');
+    // Receding ceiling tiles and paired fluorescent strips.
+    for(let y=0,row=0;y>-depth;row++){
+      const h=Math.min(44,15+row*4);
+      for(let x=0;x<408;x+=68){
+        r(x+1,y-h,66,h-2,'#c59785');r(x+1,y-h,66,2,'#e7b591');
+        r(x+1,y-4,66,2,'#ad7e78');
+      }
+      y-=h;
+    }
+    for(let y=-55;y>-depth-30;y-=128)for(const x of [55,265]){
+      r(x-5,y-5,98,28,'#ffdc9066');box(x,y,88,17,'#996572');
+      for(const dy of [2,8])r(x+3,y+dy,82,5,paper);
+      r(x+2,y+14,84,2,'#634761');
+    }
+    for(let y=-125;y>-depth-24;y-=256){
+      box(181,y,46,21,'#a47270');
+      for(let j=3;j<19;j+=4)r(185,y+j,38,2,'#67465b');
+    }
+    r(0,-9,408,9,'#975562');r(0,-9,408,2,'#ed996b');
+  }
+  if(bottom>240){
+    // Foreground wall cap, inset wood panels and skirting, not extra floor.
+    r(0,240,408,108,ink);r(0,243,408,100,'#884557');
+    for(let x=0;x<408;x+=68){
+      box(x+4,255,60,77,'#b66356');r(x+6,257,56,3,'#df835c');
+      r(x+10,264,48,60,'#793f50');r(x+12,267,46,57,'#a85652');
+      r(x+12,322,46,2,'#d87a57');
+    }
+    r(0,243,408,8,'#cd7052');r(0,243,408,2,'#ffb670');
+    r(0,336,408,3,'#be6753');r(0,348,408,9,'#18152c88');
+  }
+}
+
 // Render at the original pixel density. Magnification happens after perception.
 function layer(size){
   const image=document.createElement('canvas');image.width=image.height=size;
@@ -347,7 +403,7 @@ function fade(ctx,from,to,color){
   gradient.addColorStop(0,'transparent');gradient.addColorStop(1,color);
   return gradient;
 }
-function perception(){
+function perception(framed){
   if(!mid){
     mid=layer(672);far=layer(672);
     softMask=fade(mid,75,144,'black');farMask=fade(far,135,224,'black');
@@ -373,17 +429,37 @@ function perception(){
     g.fillStyle=g===mid?softMask:farMask;g.fillRect(0,0,672,672);g.restore();
   }
   scene.drawImage(mid.canvas,0,0);scene.drawImage(far.canvas,0,0);
-  scene.fillStyle=edge;scene.fillRect(0,0,672,672);
+  // Cut away with the original opacity curve, including full occlusion
+  // beyond its outer radius. Only the decorative backing shows through.
+  scene.save();
+  if(framed)scene.globalCompositeOperation='destination-out';
+  scene.fillStyle=edge;scene.fillRect(0,0,672,672);scene.restore();
 }
 export function paint(canvas,s,now,target,partner,view){
   const p=s.me, height=view.height||(p.room?240:312);
   if(canvas.height!==height)canvas.height=height;
   const {left:offset,top,zoom,eyeX,eyeY}=view;
   const width=408/zoom,depth=height/zoom;
+  const framed=s.broadcast?.open&&!s.campus&&!s.ps0?.active&&!s.privateSchool;
   scene??=layer(672);c=scene;
-  r(0,0,672,672,'#211e35');
+  if(framed)c.clearRect(0,0,672,672);
+  else r(0,0,672,672,'#211e35');
   c.save();c.translate(336-eyeX,336-eyeY);
   const visible=(x,y)=>canSee(p,x,y,13);
+  if(framed&&!p.room){
+    wall(eyeX-337,eyeY-337,674,674);
+    // The upper wall belongs to the visible main-hall frontage only.
+    for(let i=Math.floor(offset/24);i<=Math.floor((offset+width)/24);i++){
+      if(!visible(i,3))continue;
+      const x=i*24;
+      r(x,-78,24,150,'#9b5c5866');
+      r(x,-78,24,8,ink);r(x,-76,24,2,'#cb805e');
+      r(x,-14,24,14,ink);r(x,-12,24,4,'#b86756');r(x,-8,24,2,gold);
+      if(i%4===0){
+        r(x,-70,12,56,'#693e50');r(x+2,-70,3,56,'#93565a');
+      }
+    }
+  }
   const lockerHits=p.room?renderFloor(s,p,0,0,408,240,visible,false)
     :renderFloor(s,p,offset,top,width,depth,visible,false);
   if (target && target.room === p.room && canSee(p,target.x,target.y)) {
@@ -430,9 +506,14 @@ export function paint(canvas,s,now,target,partner,view){
       label("♥", x + 10, y - 9, pink, 12);
   }
   c.restore();
-  if(!p.room)perception();
+  if(!p.room)perception(framed);
   c=canvas.getContext('2d');c.imageSmoothingEnabled=zoom<1;
-  r(0,0,408,height,'#211e35');
+  if(framed){
+    c.save();c.scale(zoom,zoom);c.translate(-offset,-top);
+    wall(offset-1,top-1,width+2,depth+2);
+    if(p.room)roomFrame(top,top+depth);
+    c.restore();
+  }else r(0,0,408,height,'#211e35');
   c.drawImage(scene.canvas,(eyeX-336-offset)*zoom,(eyeY-336-top)*zoom,672*zoom,672*zoom);
   return lockerHits;
 }

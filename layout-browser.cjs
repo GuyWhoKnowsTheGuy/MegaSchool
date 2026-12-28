@@ -26,6 +26,10 @@ const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fe
  await touch('touchStart',-100);await touch('touchMove',-50);await touch('touchEnd');await p.tap('#recenter');
  const initial=await post({realm:'PS0'});await p.touchscreen.tap(x,y+rect.width*48/408);await p.waitForTimeout(800);
  assert.equal((await post({realm:'PS0'})).me.y,initial.me.y+2);
- await clock('unlock',{key:secret});await clock('resume');await p.waitForFunction(()=>/7:30:0[1-9]/.test(document.querySelector('#clock').textContent)&&!document.querySelector('#clock').textContent.includes('Paused'));await shot('running');
+ const tap=name=>p.getByRole('button',{name,exact:true}).tap();
+ await p.tap('#clock');await p.getByLabel('Local key').fill(secret);await tap('Unlock');
+ await p.locator('#quickTime').waitFor();await shot('clock');await tap('Cancel');
+ assert.equal((await post({realm:'PS0'})).ps0.running,false);
+ await p.tap('#clock');await tap('Resume 1:1');await p.waitForFunction(()=>/7:30:0[1-9]/.test(document.querySelector('#clock').textContent)&&!document.querySelector('#clock').textContent.includes('Paused'));await shot('running');
  await clock('pause');await p.locator('#clock').filter({hasText:/Paused/}).waitFor();await clock('set',{date:'2026-08-24T08:02'});await p.locator('#lecture').waitFor();await shot('class');await p.locator('#observe').tap();await p.getByText('Take control',{exact:true}).waitFor();await shot('observe');assert.deepEqual(errors,[]);console.log('Gameplay header, responsive map, running/paused district time and classroom passed');
 }finally{await browser?.close();svc.kill()}})().catch(e=>{console.error(e);process.exitCode=1});

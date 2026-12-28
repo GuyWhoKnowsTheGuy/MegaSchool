@@ -53,13 +53,42 @@ import {commuterPosition} from './traffic.js';
 
 // The same handset and /play queue as every other app. The camera follows an
 // existing public classmate pose; it never borrows that character’s controls.
-export function clockPanel({el,btn,handset,send,paint,schools,state,dialog}){
-  let panel;
+export function clockPanel({el,btn,handset,send,paint,schools,state,dialog,show}){
+  let panel,quick;
+  const dial=document.getElementById('clock');
+  const available=s=>s?.ps0?.active&&s.ps0.enabled&&s.broadcast?.open&&!s.broadcast.practice&&s.ps0.progress===1;
+  function timeControls(){
+    const s=state();if(!available(s))return;
+    if(!s.ps0.god)return open(true);
+    show('P.S. 0 clock');
+    const box=quick=el('div','');box.id='quickTime';
+    const running=s.ps0.running,revision=s.ps0.revision;
+    box.dataset.state=`${revision}:${running}`;
+    el('p',running?'Pause time for both schools.':'Start both schools in real time. The clock keeps running when you leave.',box);
+    const toggle=btn(running?'Pause':'Resume 1:1',async()=>{
+      const latest=state();
+      if(!available(latest)||!latest.ps0.god||latest.ps0.revision!==revision||latest.ps0.running!==running)return dialog.close();
+      toggle.disabled=true;
+      await send('psClock',{action:running?'pause':'resume'},()=>{if(box.isConnected)dialog.close()});
+      toggle.disabled=false;
+    },box);toggle.className='gold';
+    btn('Cancel',()=>dialog.close(),box);
+  }
+  dial.onclick=()=>{if(!dialog.open)timeControls()};
+  dial.onkeydown=e=>{if(dial.hasAttribute('role')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dial.click()}};
   function update(s){
+    if(available(s)){
+      dial.setAttribute('role','button');dial.setAttribute('aria-haspopup','dialog');dial.tabIndex=0;
+      dial.title='P.S. 0 clock controls';
+    }else for(const key of ['role','aria-haspopup','tabindex','title'])dial.removeAttribute(key);
+    if(quick?.isConnected&&dialog.open&&(!available(s)||!s.ps0.god||quick.dataset.state!==`${s.ps0.revision}:${s.ps0.running}`))dialog.close();
     if(!panel?.isConnected)return;
     const ps=s.ps0;
     if(!ps?.active||!ps.enabled){panel.remove();return}
-    if(String(ps.god)!==panel.dataset.god)return open();
+    if(String(ps.god)!==panel.dataset.god){
+      if(!dialog.open){panel.remove();return}
+      return ps.god&&panel.dataset.fromClock?timeControls():open();
+    }
     if(!ps.god)return;
     const find=id=>panel.querySelector('#ps'+id);
     const busy=ps.progress<1;
@@ -82,13 +111,14 @@ export function clockPanel({el,btn,handset,send,paint,schools,state,dialog}){
     find('Lines').dataset.active=ps.line;
     options('Saves',entries(ps.saves));
   }
-  function open(){
+  function open(fromClock=false){
     handset('God Mode','app');const ps=state().ps0;
     panel=el('section','');panel.className='psPanel';panel.dataset.god=ps.god;
+    if(fromClock===true)panel.dataset.fromClock='1';
     const here=panel;
     const add=(tag,id,label='')=>{const e=el(tag,label,panel);e.id='ps'+id;return e};
     const action=(action,args={})=>send('psClock',{action,...args},()=>{
-      if(here.isConnected)here.querySelector('#psDate').value=state().ps0.target;
+      if(here.isConnected&&here.querySelector('#psDate'))here.querySelector('#psDate').value=state().ps0.target;
     });
     const button=(label,op)=>btn(label,()=>action(op),panel);
     function field(tag,id,label){const node=add(tag,id);node.setAttribute('aria-label',label);return node}
@@ -125,24 +155,43 @@ function followStudents({el,btn,paint,schools,dialog,panel,middle=false}){
   const add=(tag,id,label='')=>{const node=el(tag,label,panel);node.id=(middle?'ps':'high')+id;return node};
   add('small','Admission',middle?'561 students including you · 560 classmates to follow · Grades 6–8':'825 students · Grades 9–12 · Not enrolled');
   const time=add('b','Time','Connecting…');
-  const search=add('input','Search');search.type='search';search.placeholder='Search name, grade (G9) or locker (#12)';
+  const search=add('input','Search');search.type='search';search.placeholder='Name, grade (G9) or locker (#12)';
   search.setAttribute('aria-label','Find a student');
-  const select=add('select',middle?'Watch':'Follow');select.setAttribute('aria-label','Follow a student');
-  let roster;
+  search.autocomplete='off';search.spellcheck=false;
+  const results=add('div','Results');results.hidden=true;results.className='studentHits';
+  search.setAttribute('aria-controls',results.id);
+  let roster,follow;
+  function dismiss(){results.hidden=true;results.replaceChildren()}
   function filter(){
-    const old=select.value,term=search.value.trim().toLowerCase();
-    const options=roster.filter(v=>v.label.toLowerCase().includes(term));
-    select.replaceChildren(...options.map(v=>new Option(v.label,v.id)));
-    select.disabled=!options.length;
-    if(options.some(v=>v.id===old))select.value=old;
-    if(!options.length){
-      clearTimeout(timer);request?.abort();cancelAnimationFrame(frame);canvas.hidden=focus.hidden=true;
-      place.textContent='No match. Try another name, grade or number.';
+    dismiss();const term=search.value.trim().toLowerCase();if(!term||!roster)return;
+    const words=term.split(/\s+/);
+    const matches=roster.filter(v=>words.every(w=>v.label.includes(w))).sort((a,b)=>
+      Number(b.exact.includes(term))-Number(a.exact.includes(term))||Number(b.label.startsWith(term))-Number(a.label.startsWith(term))||a.name.localeCompare(b.name));
+    results.hidden=false;
+    if(!matches.length)el('small','No matches. Try another name, grade or locker.',results);
+    for(const v of matches.slice(0,8)){
+      const row=btn('',()=>{
+        follow=v.id;search.value='';search.blur();dismiss();
+        focus.hidden=canvas.hidden=true;place.textContent='Following '+v.name+'…';refresh();
+        search.scrollIntoView({block:'nearest'});
+      },results);
+      el('b',v.name,row);el('span',`Grade ${v.grade} · Locker #${v.locker}`,row);
     }
+    if(matches.length>8)el('small',`${matches.length} matches · Keep typing to narrow the list.`,results);
+    results.scrollTop=0;
   }
-  search.disabled=true;search.oninput=()=>{filter();if(select.value)refresh()};
+  search.disabled=true;search.oninput=filter;search.onfocus=filter;
+  for(const node of [search,results])node.onkeydown=e=>{
+    if(results.hidden)return;
+    const rows=[...results.querySelectorAll('button')],i=rows.indexOf(e.target);
+    if(e.key==='Escape'){e.preventDefault();search.focus();dismiss()}
+    if(e.key==='ArrowDown'){e.preventDefault();rows[Math.min(rows.length-1,i+1)]?.focus()}
+    if(e.key==='ArrowUp'){e.preventDefault();(rows[i-1]||search).focus()}
+    if(e.key==='Enter'&&e.target===search&&rows.length===1){e.preventDefault();rows[0].click()}
+  };
+  panel.addEventListener('pointerdown',e=>{if(e.target!==search&&!results.contains(e.target))dismiss()});
   const focus=add('h3','Focus'),canvas=add('canvas','Scene'),place=add('p','Place');
-  canvas.width=408;canvas.hidden=true;select.disabled=true;
+  canvas.width=408;canvas.hidden=true;
   btn('My schools',schools,panel);
   let school,timer,frame,request,stopped=false;
   function stop(){
@@ -156,7 +205,8 @@ function followStudents({el,btn,paint,schools,dialog,panel,middle=false}){
     const {stamp,running,advancing,open,next,focus:q,period,nearby,traffic}=view;
     if(view.school){
       school=view.school;
-      roster=view.roster.map(({id,name,grade,locker})=>({id,label:`G${grade} · ${name} · #${locker}`}));
+      roster=view.roster.map(v=>({...v,label:`${v.name} g${v.grade} #${v.locker}`.toLowerCase(),exact:[v.name.toLowerCase(),`#${v.locker}`]}));
+      search.dataset.count=roster.length;
       search.disabled=false;filter();
     }
     const status=advancing?'Advancing':running?'Live 1:1':'Paused';
@@ -202,7 +252,7 @@ function followStudents({el,btn,paint,schools,dialog,panel,middle=false}){
     const controller=request=new AbortController();
     try{
       const response=await fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({realm:'PS0',op:middle?'psFollow':'psHigh',init:!school,follow:select.value||undefined}),
+        body:JSON.stringify({realm:'PS0',op:middle?'psFollow':'psHigh',init:!school,follow}),
         signal:AbortSignal.any([controller.signal,AbortSignal.timeout(5000)])});
       if(response.status===403&&!controller.signal.aborted){stop();location.reload();return}
       if(!response.ok)throw Error('Unavailable');
@@ -217,5 +267,5 @@ function followStudents({el,btn,paint,schools,dialog,panel,middle=false}){
       canvas.hidden=focus.hidden=true;place.textContent='';timer=setTimeout(refresh,5000);
     }
   }
-  select.onchange=refresh;refresh();
+  refresh();
 }
