@@ -376,7 +376,7 @@ function perception(){
   scene.fillStyle=edge;scene.fillRect(0,0,672,672);
 }
 export function paint(canvas,s,now,target,partner,view){
-  const p=s.me, height=p.room?240:312;
+  const p=s.me, height=view.height||(p.room?240:312);
   if(canvas.height!==height)canvas.height=height;
   const {left:offset,top,zoom,eyeX,eyeY}=view;
   const width=408/zoom,depth=height/zoom;

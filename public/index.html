@@ -14,6 +14,7 @@
       <header>
         <strong>MEGA <b>SCHOOL</b></strong
         ><span id="clock">★ EVILLE MIDDLE</span>
+        <div id="where" hidden><b id="homeSchool">Eville Middle School</b></div>
       </header>
       <p id="loading">
         Opening school… If this message stays here, restart the game server and
@@ -79,8 +80,9 @@
       </form>
       <section id="play" hidden>
         <button id="campus-label" hidden></button>
-        <div class="line">
+        <div class="line" id="studentStrip">
           <span id="location"></span><span id="who">
+            <canvas id="studentFace" width="128" height="128" hidden aria-hidden="true"></canvas>
             <button id="username" aria-haspopup="dialog"></button>
             <button id="grade" aria-haspopup="dialog"></button>
             <button id="status" aria-haspopup="dialog"></button>

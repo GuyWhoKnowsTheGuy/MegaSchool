@@ -1,0 +1,31 @@
+// AGPL-3.0-only · Synthetic district; no desktop session or saved database.
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const {spawn}=require('node:child_process'),{once}=require('node:events');
+const port='4457',origin='http://127.0.0.1:'+port,secret='layout-only-fixture';
+const svc=spawn(process.execPath,['--import','data:text/javascript,globalThis.fetch=async()=>{throw Error(%22offline%22)}','server.mjs'],{env:{...process.env,PORT:port,SCHOOL_DB:':memory:',SCHOOL_PUBLIC_HOST:'',SCHOOL_INVITE:'fixture',SCHOOL_PREVIEW:'1',SCHOOL_REALTIME:'1',SCHOOL_PS0_KEY:secret},stdio:['ignore','pipe','inherit']});
+(async()=>{let browser;try{
+ await Promise.race([once(svc.stdout,'data'),once(svc,'exit').then(()=>{throw Error('server exited')})]);
+ browser=await chromium.launch({channel:'chrome'});const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});p.setDefaultTimeout(7000);
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const post=async data=>{const r=await p.request.post(origin+'/play',{headers:{origin},data});assert.equal(r.status(),200);return r.json()};
+ const clock=(action,args={})=>post({realm:'PS0',op:'psClock',action,...args});
+ await post({op:'enroll',adult:true,eligibilityVersion:1,name:'Fern',look:1,invite:'fixture'});await post({op:'ackRegistration'});
+ await p.goto(origin);await p.evaluate(()=>sessionStorage.setItem('school-universe','PS0'));await p.reload();await p.locator('#campus-label').waitFor();
+ const shot=name=>process.env.PS_SHOTS&&p.screenshot({path:require('node:path').join(process.env.PS_SHOTS,'layout-'+name+'.png')});
+ const layout=async(w,h)=>{await p.setViewportSize({width:w,height:h});await p.waitForTimeout(250);await shot(w);
+ const m=await p.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect().toJSON();return Object.fromEntries(['header strong','#clock','#location','#campus-label','#world','#bellBar','#tools','#username','#account','#map','footer'].map(k=>[k,r(k)]))});
+ assert.equal(m['header strong'].width,0,'hide gameplay logo');assert(m['#clock'].right<=m['#location'].left);assert(m['#world'].top<90);assert(m['#world'].bottom<=m['#bellBar'].top);assert(m['#bellBar'].bottom<=m['#tools'].top);assert(m['#tools'].bottom<=m['#username'].top);assert(m['#account'].bottom<=m.footer.top);assert(m.footer.bottom<=h+1);
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight+1));return m['#map'].height};
+ const large=await layout(390,844);assert(large>400);assert(large>await layout(320,640));await layout(412,915);await layout(1280,900);await layout(390,844);
+ await p.locator('#clock').filter({hasText:/Paused/}).waitFor();await p.waitForTimeout(1650);assert.match(await p.innerText('#clock'),/7:30:00/);
+ const map=p.locator('#map'),rect=await map.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+ const cdp=await p.context().newCDPSession(p);
+ const touch=(type,dx=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+dx,y}]});
+ await touch('touchStart');await p.waitForTimeout(380);await touch('touchMove',100);
+ await p.waitForTimeout(450);await touch('touchEnd');assert((await post({realm:'PS0'})).me.x>8);
+ await touch('touchStart',-100);await touch('touchMove',-50);await touch('touchEnd');await p.tap('#recenter');
+ const initial=await post({realm:'PS0'});await p.touchscreen.tap(x,y+rect.width*48/408);await p.waitForTimeout(800);
+ assert.equal((await post({realm:'PS0'})).me.y,initial.me.y+2);
+ await clock('unlock',{key:secret});await clock('resume');await p.waitForFunction(()=>/7:30:0[1-9]/.test(document.querySelector('#clock').textContent)&&!document.querySelector('#clock').textContent.includes('Paused'));await shot('running');
+ await clock('pause');await p.locator('#clock').filter({hasText:/Paused/}).waitFor();await clock('set',{date:'2026-08-24T08:02'});await p.locator('#lecture').waitFor();await shot('class');await p.locator('#observe').tap();await p.getByText('Take control',{exact:true}).waitFor();await shot('observe');assert.deepEqual(errors,[]);console.log('Gameplay header, responsive map, running/paused district time and classroom passed');
+}finally{await browser?.close();svc.kill()}})().catch(e=>{console.error(e);process.exitCode=1});

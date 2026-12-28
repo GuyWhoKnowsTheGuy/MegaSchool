@@ -237,7 +237,7 @@ export function broadcastUI({
     $("broadcast").hidden = false;
     $("offAir").hidden = data.open;
     const who=$('who');
-    if(data.open && who.parentNode===$('tools'))$('location').after(who);
+    if(data.open && who.parentNode===$('tools'))$('studentStrip').append(who);
     if(!data.open && who.parentNode!==$('tools'))$('tools').prepend(who);
     $("practice").hidden = !!s.campus;
     $("offAir").querySelector("small").hidden = !!s.campus;
@@ -316,13 +316,25 @@ export function broadcastUI({
     const remaining = Math.max(0, v ? v.end - second : 0),
       left = `${pad(Math.floor(remaining / 60))}:${pad(remaining % 60)}`;
     const clock = time(second, true);
-    $("clock").textContent = `${clock} CT · ${s.period}`;
+    const dial=$('clock');
+    if(data.open){
+      if(!dial.querySelector('.hours')){
+        dial.innerHTML='<span class="hours"></span><span class="seconds"></span><span class="meridian"></span><span class="calendar"></span><span class="periodName"></span>';
+      }
+      const [digits,meridian]=clock.split(' ');
+      dial.querySelector('.hours').textContent=digits.slice(0,-3);
+      dial.querySelector('.seconds').textContent=digits.slice(-3);
+      dial.querySelector('.meridian').textContent=' '+meridian;
+      const mode=data.practice?'Practice':!s.ps0?.active?'':s.ps0.progress<1?'Advancing':!s.ps0.running?'Ⅱ Paused':'';
+      dial.querySelector('.calendar').textContent=dayLabel(data.date)+(mode?' · '+mode:' · CT');
+      dial.querySelector('.periodName').textContent=s.period;
+    }else dial.textContent=`${clock} CT · ${s.period}`;
     $("bellNow").textContent =
       (data.practice ? "Practice · " : "") +
       (v
         ? (v.type === "pass"
             ? `To ${subject(next())}`
-            : v.name + (v.teacher ? " · " + v.teacher : "")) + ` · ${left}`
+            : v.name + (v.teacher ? " · " + v.teacher : "")) + ` · Bell in ${left}`
         : "Schedule · " + dayLabel(data.date));
     if ($("schoolTime")) $("schoolTime").textContent = clock;
     if ($("currentBell")) {

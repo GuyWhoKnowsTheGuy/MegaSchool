@@ -490,7 +490,7 @@ function render() {
   label.hidden=!s.campus&&!privateGame&&!s.ps0?.active;
   if(s.ps0?.active){
     document.title=label.textContent='P.S. 0 Middle School';
-    $('clock').textContent='★ P.S. 0 MIDDLE';$('share-game').hidden=true;
+    $('share-game').hidden=true;
     label.onclick=mySchools;
   }
   if(privateGame){
@@ -525,8 +525,24 @@ function render() {
       ? "Auto · " + (p.log.length ? activityText(p.log[0]) : "Watching")
       : p.room ? 'Tap board · Exit ↓ HALL' : 'Drag to look · Tap to walk · Hold your avatar, then drag to steer';
   broadcast.receive();
+  layoutGame(p);
   if(s.ps0?.progress<1)nextPoll=0;
   psClock.update(s);
+}
+// Move the original controls, retaining their handlers and the after-hours TV layout.
+function layoutGame(p){
+  // The offline, tick-only legacy test world has no broadcast clock.
+  const active=!!s.broadcast?.open,play=$('play'),where=$('where'),strip=$('studentStrip');
+  const campus=$('campus-label'),location=$('location'),face=$('studentFace');
+  play.classList.toggle('playing',active);
+  where.hidden=face.hidden=!active;
+  if(active){
+    if(location.parentNode!==where)where.append(campus,location);
+    $('homeSchool').hidden=!campus.hidden;
+    if(face.dataset.look!==String(p.look)){portrait(face,p.look);face.dataset.look=p.look}
+  }else if(location.parentNode===where){
+    play.prepend(campus);strip.prepend(location);
+  }
 }
 function endConversation() {
   if (!conversation) return;
@@ -863,7 +879,9 @@ function follow(p){
     v.x=p.room&&v.zoom>1?p.x*24+12:v.eyeX;
     v.y=p.room&&v.zoom>1?p.y*24+12:v.eyeY;
   }
-  v.left=v.x-204/v.zoom;v.top=v.y-(p.room?120:156)/v.zoom;
+  const flexible=$('play').classList.contains('playing');
+  v.height=flexible&&surface.clientWidth?Math.round(408*surface.clientHeight/surface.clientWidth):(p.room?240:312);
+  v.left=v.x-204/v.zoom;v.top=v.y-v.height/2/v.zoom;
   $('recenter').hidden=v.tracking||!!conversation;
   if(surface.dataset.zoom!==v.zoom.toFixed(2))surface.dataset.zoom=v.zoom.toFixed(2);
   if(conversation)updatePartner();
