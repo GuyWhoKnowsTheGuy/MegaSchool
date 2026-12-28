@@ -196,6 +196,7 @@ canvas {
 .negative {
   color: #ff8383;
 }
+[data-handset=finance] #content small.negative{color:#ad2020}
 .receipt h2 {
   font-size: 1.15em;
   text-transform: uppercase;
@@ -766,7 +767,7 @@ main:has(#play.playing:not([hidden])){
   #who button{padding:0 2px;margin:0;text-align:left;min-height:0;height:100%;border:none;box-shadow:none;background:none;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #status{grid-column:2/4;font:650 13px system-ui}
   #account:not([hidden]){grid-column:2;grid-row:6;align-self:center;margin:0;display:block;text-align:right;padding:0 2px;background:none;font-size:14px}
-  #account>span:first-child{font-size:0}#balance{font-size:14px;color:#ffdfad}
+  #account>span:first-child{font-size:0}#balance{font-size:14px}#balance:not(.negative){color:#ffdfad}
   #deadline{display:block;font:500 12px/1.6 system-ui;color:#d5cee9}
   #hint{grid-row:7;justify-content:center;text-align:center;border-top:1px solid #554a76;color:#cec6e4;font:500 12px/1.4 system-ui;padding:5px 0;overflow-wrap:anywhere}
 }

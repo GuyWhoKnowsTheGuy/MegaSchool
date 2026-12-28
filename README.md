@@ -2,6 +2,10 @@
 
 A non-canonical school RPG for invited adult developers. Invent a sixth grader, meet classmates and see what your representative makes of the instructions you give it. No payment, hosted service, API key, build step or runtime package installation.
 
+## Chief Admins and P.S. 0
+
+On the hosted game, tap your **Eville username** to see your player ID. Only a signed-in MegaSchool Admin can appoint or replace someone: **/admin → Chief Admins → P.S. 0 district → Player ID → Appoint Chief**. Verify the number with the intended player first. The initial appointment records the founder, not a permanent right. Use **Revoke Chief** to leave the district unassigned. No appointment is seeded by deployment. See [P.S. 0](PS0.md) for scope, privacy, persistence and local preview differences.
+
 ## Administrator-controlled private playtests
 
 The normal `/` game is unchanged and still adult-only. Open `/admin/` (or `/admin`) and select a private school. The navy shield app has its own manifest, scope and network-only worker. See **More → Install admin app**. Admin access still requires the existing password. Dashboard totals cover Eville and the two playtests, not unique humans or real-school universes. Live excludes Auto and requires activity within eight seconds. The two preconfigured schools have separate sessions, rosters, invitations, simulated economies and progress in `private_schools` on the existing SQLite volume (single server process). They are not Schoolverse entries. Names are not secrets. Billing and player-issued public invites are unavailable inside them. The registration balance uses fictional school dollars.

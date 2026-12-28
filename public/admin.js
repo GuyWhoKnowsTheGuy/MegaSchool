@@ -15,6 +15,7 @@ const row=(action,icon,title,sub='',tail='',tone=0,name=title)=>btn(action,
 const pill=n=>`<b class="${n?'pill':'good'}">${n}</b>`;
 const heading=text=>`<h1>${esc(text)}</h1>`;
 const label=text=>`<small class="label">${esc(text)}</small>`;
+let chiefs=null,scopeId='district:PS0';
 const initial={page:'home'};
 let route=initial, schools=[], members=[], students=[], link, timer, epoch=0, busy=false, polling=false, installed;
 let previous=[], outcome='', signature='';
@@ -25,6 +26,7 @@ const member=()=>members.find(m=>m.school===route.school&&m.id===route.id);
 const audience={student:'Student · 13+',guardian:'Guardian',child:'Child'};
 const pathsByPage={pending:'Admissions',consent:'Guardian verification',requests:'Data requests',issued:'Invitations',records:'Admission history'};
 function reset(){
+  chiefs=null;scopeId='district:PS0';
   epoch++; clearTimeout(timer); link=null;signature='';schools=[];students=[];members=[];previous=[];outcome='';
   panel.replaceChildren();nav.replaceChildren();pass.value=alert.textContent='';
   form.hidden=panel.hidden=nav.hidden=profile.hidden=true;
@@ -113,10 +115,10 @@ function people(){
     function line(tag,text) {
       const node = document.createElement(tag);
       node.textContent = text;
-      card.append(node);
+      card.append(node);return node;
     }
     line('summary',`${p.name} · #${p.id} · Grade ${p.grade}`);
-    line('strong',p.balance == null ? 'No balance recorded' : `Balance: ${fed(p.balance)}`);
+    line('strong',p.balance == null ? 'No balance recorded' : `Balance: ${fed(p.balance)}`).classList.toggle('negative',p.balance<0);
     line('p',!p.fee ? 'No registration fee recorded' : `Registration: ${fed(p.fee)} · ${p.balance < 0 ? fed(-p.balance)+' due on Day '+p.dueDay : 'Paid'}`);
     if (p.fee) line('p',p.acknowledged ? 'Notice acknowledged' : 'Notice not acknowledged');
     line('strong','Recent activity');
@@ -134,6 +136,23 @@ function people(){
   }
   if(!results.childElementCount)results.textContent='No students found.';
 }
+function chiefPanel(){
+  const {players,scopes}=chiefs;
+  const target=scopes.find(s=>s.id===scopeId)??scopes[0];scopeId=target.id;
+  const names=new Map(players.map(p=>[p.id,p.name]));
+  const who=id=>id?`#${id} · ${names.get(id)??'Unavailable'}`:'Unassigned';
+  const options=scopes.map(s=>`<option value="${esc(s.id)}" ${s===target?'selected':''}>${esc(s.name)}</option>`);
+  const candidates=players.map(p=>`<option value="${p.id}">${esc(who(p.id))}</option>`);
+  return heading('Chief Admins')+card(`<label>District or school<select id="scope">${options.join('')}</select></label>
+    <p>Current Chief: ${esc(who(target.playerId))}</p>
+    ${target.founder?`<p>Founder: ${esc(who(target.founder))}</p>`:''}
+    ${target.parent?`<p>Effective Chiefs (including district): ${esc(target.effective.map(who).join(', ')||'None')}</p>`:''}
+    ${target.inheritedOnly?'<p>Only the P.S. 0 district Chief can enter. Change the district appointment instead.</p>':`
+    <p>${target.id==='district:PS0'?'One player gets both schools and God Mode. Replacing or revoking ends their access immediately. The district avatar and its history stay with the district.':'A district appointment covers its schools. This title does not grant admission, God Mode or platform access.'}</p>
+    <p>Verify the ID shown under the player’s Eville username. Only registered players are listed.</p>
+    <label>Player ID<select id="chief"><option value="">Choose a player</option>${candidates.join('')}</select></label>
+    ${primary('appoint','Appoint Chief')}${target.playerId?btn('revokeChief','Revoke Chief','quiet danger'):''}`}`,'pad')+btn('chiefs','Refresh appointments','quiet');
+}
 function render(){
   if(!schools.length)return;
   if(route.school&&!selected()){route=initial;previous=[];link=null;saveRoute()}
@@ -150,8 +169,9 @@ function render(){
   if(page==='home'){
     const stats=[[schools.length,'Schools'],[sum('count'),'Students'],[sum('live'),'Live now']];
     out+=heading('Hello, Jerome')+`<div class="hero"><div class="stats">${stats.map(([n,t])=>`<div><strong>${n}</strong><small>${t}</small></div>`).join('')}</div>${invite}</div>
-      <h2>Needs attention</h2>${queues()}<h2>Your schools</h2>${schoolRows()}`;
-  }else if(page==='schools')out+=heading('Schools')+schoolRows();
+      ${card(row('chiefs','shield','Chief Admins','District and school appointments'))}<h2>Needs attention</h2>${queues()}<h2>Your schools</h2>${schoolRows()}`;
+  }else if(page==='chiefs')out+=chiefs?chiefPanel():primary('chiefs','Load appointments');
+  else if(page==='schools')out+=heading('Schools')+schoolRows();
   else if(page==='school'){
     const pub=s.id==='Eville';
     out+=label(pub?'Public · Read only':'Private · Admin controlled')+heading(s.name)+`<p>${s.count} enrolled · ${s.live} live now</p>`;
@@ -172,6 +192,11 @@ function render(){
   else if(page==='install')out+=heading('MegaSchool Admin')+(matchMedia('(display-mode: standalone)').matches?'<p>Running in standalone mode.</p>':(installed?primary('installNow','Install app'):'')+'<p>iPhone: open this page in Safari, then Share → Add to Home Screen. Choose Open as Web App if offered.</p><p>Android: use your browser menu → Install app or Add to Home screen.</p><p>Look for the gold shield. This is separate from the game and requires an internet connection.</p>');
   else if(Object.hasOwn(pathsByPage,page))out+=heading(pathsByPage[page])+reviewRows(page);
   panel.innerHTML=out;
+  if($('#scope'))$('#scope').onchange=e=>{scopeId=e.target.value;render()};
+  if($('#chief')){
+    const submit=$('[data-action=appoint]');submit.disabled=true;
+    $('#chief').onchange=e=>{submit.disabled=!e.target.value||Number(e.target.value)===chiefs.scopes.find(s=>s.id===scopeId).playerId};
+  }
   if($('#search')){$('#search').oninput=people;people()}
   if(page==='qr'&&link){
     displayLink($('#link'),s.id,link,s.name+' · '+audience[link.kind]);
@@ -222,6 +247,16 @@ async function action(value){
   }
   if(op==='installNow'&&installed){await installed.prompt();installed=null;render();return}
   if(op==='refresh')return sync(true);
+  if(op==='chiefs'){
+    chiefs=await api('chiefs',{op:'list'});
+    return route.page==='chiefs'?render():go('chiefs');
+  }
+  if(op==='appoint'||op==='revokeChief'){
+    const target=chiefs.scopes.find(s=>s.id===scopeId);
+    const playerId=op==='appoint'?Number($('#chief').value):null;
+    chiefs=await api('chiefs',{op:'set',scope:target.id,playerId,version:target.version});
+    render();alert.textContent=playerId?'Chief appointed.':'Appointment revoked.';return;
+  }
   if(op==='people'||op==='roster')students=await api('students');
   if(op==='school')return go(op,school);
   if(op==='pick')return go('audience',school);

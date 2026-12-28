@@ -59,10 +59,25 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
   }
   const save=db.prepare('INSERT OR REPLACE INTO ps0_main VALUES(?,?)');
   const live=new Map(),faults=new Set(),until=new Map();
-  const enabled=typeof secret==='string'&&secret.length>=16;
-  const god=(owner,now)=>enabled&&until.get(owner)>now;
-  for(const {owner,body} of db.prepare('SELECT owner,body FROM ps0_main').all()){
-    try{live.set(owner,JSON.parse(body))}catch{faults.add(owner)}
+  // A hosted school belongs to the district, never to an account or a local preview.
+  const hosted=engine.hosted===true,districtId='district:PS0';
+  const enabled=hosted||(typeof secret==='string'&&secret.length>=16);
+  const god=(owner,now)=>hosted?owner===districtId:enabled&&until.get(owner)>now;
+  const journals=db.prepare('SELECT owner,body FROM ps0_main WHERE owner '+(hosted?'=':'<>')+' ?');
+  for(const {owner,body} of journals.all(districtId)){
+    try{
+      const book=JSON.parse(body);
+      if(hosted)check(active(book).world.players.length===1 && Array.isArray(book.saves));
+      live.set(owner,book);
+    }catch{faults.add(owner)}
+  }
+  // Never regenerate a missing district around an existing population or vice versa.
+  if(hosted){
+    const existing=live.has(districtId);
+    const frames=db.prepare('SELECT 1 FROM ps0_frames WHERE owner=? LIMIT 1').get(districtId);
+    const profiles=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='student_profiles'").get() &&
+      db.prepare('SELECT 1 FROM student_profiles WHERE owner=?').get(districtId);
+    if(existing!==!!frames || existing!==!!profiles)faults.add(districtId);
   }
   function persist(owner,book){
     try{students.flush(owner,active(book));save.run(owner,JSON.stringify(book))}
@@ -70,7 +85,7 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
   }
   function fresh(profile,now){
     const world=engine.fresh(profile,genesis,now);
-    share(world.players[0],profile);
+    if(!hosted)share(world.players[0],profile);
     const line={time:genesis,world,anchor:enabled?null:{wall:now,at:genesis},history:[]};
     students.context(profile.auth,line);
     remember(profile.auth,line);return line;
@@ -80,8 +95,10 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     if(line.time<to){
       line.world=structuredClone(line.world);
       students.attach(owner,line,line.world);
+      const deadline=hosted?performance.now()+12:Infinity;
       while(line.time<to&&budget--){
         line.time=Math.min(to,nextStep(line));engine.sync(line.world,line.time);
+        if(performance.now()>=deadline)break;
       }
     }
     if(line.time<to)return true;
@@ -94,6 +111,7 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
   function tick(now=Date.now()){
     let more=false;
     for(const [owner,book] of live){
+      if(faults.has(owner))continue;
       try{if(run(owner,book,now,24))more=true}
       catch{faults.add(owner);live.delete(owner)}
     }
@@ -103,6 +121,7 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     const action=a.action;
     check(typeof action==='string'&&Object.hasOwn(clockFields,action));
     check(Object.keys(a).every(k=>['realm','practice','op','action','psRevision',...clockFields[action]].includes(k)));
+    if(hosted)check(action!=='unlock'&&action!=='lock');
     if(action==='unlock'){
       check(enabled&&a.key===secret,'Check the local God Mode key.');until.set(owner,now+3600000);return;
     }
@@ -159,7 +178,11 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     if(!line.trip&&target(line,now)-line.time<=2000)run(owner,book,now,2);
     return line;
   }
-  function request(profile,a,now,summary){
+  function request(profile,a,now,summary,appointment){
+    if(hosted){
+      check(Number.isSafeInteger(appointment)&&appointment>0);
+      profile={auth:districtId,name:'River',look:0};
+    }
     const owner=profile.auth;
     check(!faults.has(owner),'P.S. 0 save unavailable. Original journal retained.');
     check(!restricted.includes(a.op));
@@ -188,7 +211,7 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     if(a.op||practice)check(a.psRevision===undefined||a.psRevision===(book.revision??0),
       'Timeline changed. Reload before continuing.');
     let line=current(owner,book,now);
-    if(!line.trip&&changed(line.world.players[0],profile)){
+    if(!hosted&&!line.trip&&changed(line.world.players[0],profile)){
       line.world=structuredClone(line.world);share(line.world.players[0],profile);
       remember(owner,line);persist(owner,book);
     }
@@ -203,16 +226,17 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     }
     const world=structuredClone(line.world),p=world.players[0];
     students.attach(owner,line,world);
-    share(p,profile);engine.sync(world,line.time);
-    const state=practice?engine.practice(world,a,now,owner+':'+(book.revision??0)):engine.play(world,clock?{}:a,now);
+    if(!hosted)share(p,profile);
+    engine.sync(world,line.time);
+    const state=practice?engine.practice(world,a,now,owner+':'+(appointment??'local')+':'+(book.revision??0)):engine.play(world,clock?{}:a,now);
     if(a.op&&!practice){
       if(!clock){line.world=world;remember(owner,line)}
       persist(owner,book);
-      if(['soul','answer','later'].includes(a.op))share(profile,p);
+      if(!hosted&&['soul','answer','later'].includes(a.op))share(profile,p);
     }
     const end=target(line,now),from=line.trip?.from??line.anchor?.at??line.time;
     const ps0={active:true,students:561,highStudents:825,revision:book.revision??0,time:state.time,stamp:stamp(line.time),target:stamp(end),
-      enabled,god:god(owner,now),running:!!line.anchor,progress:end===line.time?1:(line.time-from)/(end-from)};
+      hosted,enabled,god:god(owner,now),running:!!line.anchor,progress:end===line.time?1:(line.time-from)/(end-from)};
     if(ps0.god)Object.assign(ps0,{line:book.active,lines:book.lines.map(l=>stamp(l.time)),saves:book.saves.map(l=>stamp(l.time))});
     const wing=state.me.wing??1;
     state.lockers=campuses.middle.lockers.filter(l=>l.wing===wing);

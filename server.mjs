@@ -5,6 +5,7 @@ import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
 import { eligibility, eligibilityWarning } from "./public/eligibility.js";
 import { privateSchools, reservedSchool } from './private.mjs';
+import { appointments } from './chief.mjs';
 import { adminRoutes } from './admin.mjs';
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -919,6 +920,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     }
     const result=command(info?root.realms[info.id]:root,key,extra?{}:a,now,root,info,account,extra);
     if(changed||a.op)save.run(JSON.stringify(root));
+    if(process.env.SCHOOL_PUBLIC_HOST && account)result.districtAccess=chiefs.access(account,root.players);
     return result;
   }
   const schools=privateSchools(db,{
@@ -943,6 +945,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       return {state:{...state,privateSchool:s.name,guardian:member.kind==='guardian',first},changed:changed||first||!!a.op};
     },
   });
+  const chiefs=appointments(db,load,()=>schools.admin({op:'list'}).schools,check);
   const episodeSettings=key=>adPreferences(key?load().players.find(p=>p.auth===hash(key)):null);
   function labProfile(key){
     const p=key&&load().players.find(v=>v.auth===hash(key));
@@ -950,10 +953,10 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     const {name,look,answers,soul}=p;
     return {name,look,answers,soul};
   }
-  function localCampus(factory,secret){
+  function localCampus(factory,secret,hosted=false){
     // Only this adapter can authenticate a world request or update shared aspirations.
     const engine={
-      npcs,school:{doors,rooms,hall},
+      hosted,npcs,school:{doors,rooms,hall},
       greet(p,q,t){
         p.friends[q.id]=(p.friends[q.id]||0)+1;
         record(p,t,'Wave',q.name+' said hello.','Nearby student');
@@ -985,14 +988,21 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     const district=factory(db,engine,check,secret);
     function play(key,a,now=Date.now(),summary=false){
       const root=load(),profile=key&&root.players.find(v=>v.auth===hash(key));
+      if(hosted){
+        const appointment=chiefs.access(profile,root.players);
+        if(!appointment && summary)return undefined;
+        check(appointment,'Unknown school.');
+        return district.request(null,a,now,summary,appointment);
+      }
       check(profile?.account?.acknowledged,'Sign in and finish registration first.');
       const result=district.request(profile,a,now,summary);
       if(['soul','answer','later'].includes(a.op))save.run(JSON.stringify(root));
       return result;
     }
-    return {tick:district.tick,play};
+    // No scans of the account registry or preview journals on hosted clock ticks.
+    return {tick:now=>(!hosted||chiefs.assigned())&&district.tick(now),play};
   }
-  return { act, localCampus, episodeSettings, labProfile, air:now=>airFrame(now,evilleTick,realtime), schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary), close: () => db.close() };
+  return { act, localCampus, episodeSettings, labProfile, air:now=>airFrame(now,evilleTick,realtime), schools, quotes:market(db), admin: adminRoutes(process.env.SCHOOL_ADMIN_HASH, process.env.SCHOOL_PUBLIC_HOST, load,schools.admin,presence,schools.summary,chiefs.manage), close: () => db.close() };
 }
 const files = {
   "/tv": "tv/index.html",
@@ -1089,7 +1099,8 @@ if (import.meta.main) {
     port = Number(process.env.PORT || 4173);
   const founders=JSON.parse(process.env.SCHOOL_FOUNDERS || '{}');
   const g = open(process.env.SCHOOL_DB || "data/world.sqlite", invite, Date.now(), decide, founders, !!publicHost || process.env.SCHOOL_REALTIME!=='0');
-  const ps0=!publicHost && process.env.SCHOOL_PREVIEW==='1' && g.localCampus((await import('./ps0.mjs')).district);
+  const ps0=(publicHost || process.env.SCHOOL_PREVIEW==='1') &&
+    g.localCampus((await import('./ps0.mjs')).district,publicHost?null:undefined,!!publicHost);
   if(ps0){
     // Small slices yield between batches; a closed phone never owns this clock.
     const pump=()=>{
@@ -1239,7 +1250,7 @@ if (import.meta.main) {
       res.setHeader("Content-Type", "application/json");
       if(!a.practice){
         result.state.evilleTime=result.state.campus?clockLabel(schoolTime(Date.now()).second):result.state.time;
-        if(ps0 && result.state.me.account?.acknowledged){
+        if(ps0 && (!publicHost||result.districtAccess) && result.state.me.account?.acknowledged){
           try{result.state.ps0=ps0.play(result.key,{},Date.now(),true)}
           catch{result.state.ps0Unavailable=true}
         }

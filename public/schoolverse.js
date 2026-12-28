@@ -108,7 +108,7 @@ export function clockPanel({el,btn,handset,send,paint,schools,state,dialog}){
     btn('Switch timeline',()=>action('switch',{index:Number(lines.value)}),panel);
     button('Save checkpoint','save');const saves=field('select','Saves','Checkpoints');
     btn('Restore',()=>action('restore',{index:Number(saves.value)}),panel).id='psRestore';
-    button('Reset','reset');button('Lock','lock');
+    button('Reset','reset');if(!ps.hosted)button('Lock','lock');
     add('h3','Observe','Observe middle school');
     followStudents({el,btn,paint,schools,dialog,panel,middle:true});update(state());
   }
@@ -204,6 +204,7 @@ function followStudents({el,btn,paint,schools,dialog,panel,middle=false}){
       const response=await fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({realm:'PS0',op:middle?'psFollow':'psHigh',init:!school,follow:select.value||undefined}),
         signal:AbortSignal.any([controller.signal,AbortSignal.timeout(5000)])});
+      if(response.status===403&&!controller.signal.aborted){stop();location.reload();return}
       if(!response.ok)throw Error('Unavailable');
       const view=await response.json();
       if(controller.signal.aborted||!panel.isConnected)return;

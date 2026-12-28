@@ -4,7 +4,8 @@ const random = () => randomBytes(24).toString('hex');
 const hash = key => createHash('sha256').update(key).digest('hex');
 const names=['Bell Family Academy','Test Private School 1'];
 const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-export const reservedSchool=name=>names.some(n=>normalize(n)===normalize(name));
+export const reservedSchool=name=>names.some(n=>normalize(n)===normalize(name)) ||
+  /^ps0(?:(?:middle|high)?school|middle|high|district)?$/.test(normalize(name));
 const day = 86400000;
 const allowed = new Set(['observe','takeControl','ditch','attend','raiseHand','thought','rehearse','nextBell','leavePractice','ackRegistration','move','locker','talk','help','wave','dismiss','mode','soul','answer','later',
   'familyText','familyCall','familyPick','familyEnd','familySpeak','familyRead','parentAnswer','askFee',

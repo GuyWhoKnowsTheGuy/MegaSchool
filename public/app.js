@@ -122,7 +122,7 @@ function send(op, args = {}, done) {
         const message = await res.text();
         if(practice && message.startsWith('Practice ended')){location.reload();return}
         if(privateGame && res.status===403 && (!op || message==='Not permitted')){location.replace('./');return}
-        if (!s && realm!=='Eville') {
+        if ((!s && realm!=='Eville') || (realm==='PS0' && res.status===403 && message==='Unknown school.')) {
           sessionStorage.removeItem('school-universe');location.reload();return;
         }
         if (message === "Invite needed") {
@@ -150,6 +150,8 @@ function send(op, args = {}, done) {
       const initial = !s;
       const received=await res.json();
       if(op==='enterRealm'){done();return;}
+      // Drop any open school cards/observation as soon as authority disappears.
+      if(s?.ps0 && !received.ps0 && !received.broadcast?.practice){location.reload();return;}
       const wasPractice=s?.broadcast?.practice;
       s = received;
       if(wasPractice&&!s.broadcast?.practice&&!privateGame)$('share-game').hidden=false;
@@ -257,6 +259,7 @@ $("username").onclick = () => {
   show("Username");
   el("p", `${s.me.name} is the name other students see.`);
   if(privateGame)return;
+  if(realm==='Eville')el('p',`Player ID: #${s.me.id}`);
   btn("Change Username", () => {
     show("Change Username");
     const input = el("input", "", el("label", "New username"));
@@ -1398,7 +1401,8 @@ function phone(){
   }
   const card=btn('',()=>coop());card.className='phoneWidget';
   el('span',b?.sales&&!b.buyer?'General Co-op · New offer':'School balance',card);
-  el('div',b?.sales&&!b.buyer?'Review equity offer  →':fed(s.me.account?.balance??0)+'  →',card);
+  const amount=el('div',b?.sales&&!b.buyer?'Review equity offer  →':fed(s.me.account?.balance??0)+'  →',card);
+  if(!(b?.sales&&!b.buyer)&&s.me.account?.balance<0)amount.className='negative';
 }
 import {choices,outreach,surprise,effectiveChoices} from './spots.js';
 function watchTV(){
@@ -1461,7 +1465,7 @@ function coop(page='Home',selected) {
   if(page==='Home'){
     const account=s.me.account, balance=account?.balance??0;
     const hero=el('div','');hero.className='cashCard';
-    el('span','School balance',hero);el('div',fed(balance),hero);
+    el('span','School balance',hero);el('div',fed(balance),hero).classList.toggle('negative',balance<0);
     if(account?.fee){
       const bar=el('progress','',hero);bar.max=account.fee;bar.value=Math.max(0,account.fee+balance);bar.setAttribute('aria-label','Registration paid');
       el('span',balance<0?`${fed(-balance)} due · Day ${account.dueDay}`:'Registration paid ✓',hero);
@@ -1568,7 +1572,7 @@ function dispatchSale(op,v,done){
 function market(){
   finance('Business','Student market');
   const f=s.coop,live=s.me.mode==='Live' && f.eligible;
-  el('small',`School balance · ${fed(s.me.account?.balance||0)} available balance`);
+  el('small',`School balance · ${fed(s.me.account?.balance||0)} available balance`).classList.toggle('negative',s.me.account?.balance<0);
   el('p','Each stall has five units a day. A shift sells all remaining units to simulated customers. The worker earns 20% of the margin before profit sharing.');
   btn('Refresh stalls',()=>send(undefined,{},market));
   if(!f.market.length)el('p','No stalls yet. Pitch the first venture in Business.');
