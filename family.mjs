@@ -262,7 +262,7 @@ export function household(p, day) {
     bills: Math.max(4800, Math.round((income * randomInt(58, 114)) / 100)),
   });
 }
-function preference(person) {
+export function preference(person) {
   const counts = [0, 0, 0, 0];
   for (const value of person.answers) counts[value]++;
   return person.answers.length
@@ -270,7 +270,7 @@ function preference(person) {
     : 2;
 }
 // Only family information is passed to autonomous decisions, never the player's world state.
-export function advanceHome(home, day) {
+export function advanceHome(home, day, draw = randomInt) {
   if (day <= home.day) return;
   const elapsed = day - home.day;
   // Aggregate older missed days at baseline; simulate the most recent month individually.
@@ -292,7 +292,7 @@ export function advanceHome(home, day) {
         person.job,
       );
       home.cash += Math.round(
-        (person.income * (variable ? randomInt(70, 131) : 100)) / 100,
+        (person.income * (variable ? draw(70, 131) : 100)) / 100,
       );
     }
     home.cash -= home.bills;
@@ -327,10 +327,21 @@ export function advanceHome(home, day) {
     }
   }
 }
+export function sampleParent(draw) {
+  return scenes.map(()=>draw(4));
+}
+const sceneFor=(role,index)=>scenes[(index+(role==='Dad'?1:0))%scenes.length];
+export function parentSoul(role,person) {
+  const answers=person.answers.map((choice,i)=>{
+    const scene=sceneFor(role,i);
+    return {prompt:scene[0].replaceAll('@',role),answer:scene[choice+1]};
+  });
+  const portrait=answers.length===scenes.length?portraits[preference(person)][0]:undefined;
+  return {role,job:person.job,answers,total:scenes.length,portrait};
+}
 function question(role, person) {
   const i = person.answers.length;
-  const scene = (index) =>
-    scenes[(index + (role === "Dad" ? 1 : 0)) % scenes.length];
+  const scene = (index) => sceneFor(role,index);
   const prompt = (index) => scene(index)[0].replaceAll("@", role);
   const base = { answered: i, total: scenes.length };
   if (person.reply) base.reply = oldMoney(person.reply);

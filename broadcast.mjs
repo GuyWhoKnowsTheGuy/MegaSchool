@@ -120,9 +120,8 @@ const plans = Array.from({ length: 7 }, (_, n) => {
   return list.map((v, i) => ({ ...v, end: list[i + 1]?.start ?? end }));
 });
 export const timetable = (id) => plans[(id - 1) % plans.length];
-export function personal(b, id) {
-  const schedule = timetable(id),
-    index = b.open
+export function personal(b, id, schedule=timetable(id)) {
+  const index = b.open
       ? schedule.findIndex((v) => b.second >= v.start && b.second < v.end)
       : -1;
   const slot = schedule[index];

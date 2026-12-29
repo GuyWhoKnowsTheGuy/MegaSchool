@@ -107,7 +107,17 @@ function changeWorld(destination){
 window.addEventListener('hashchange',()=>{if(!stopPilot && !dialog.open)campus.inspect()});
 const broadcast=broadcastUI({state:()=>s,send,stop,handset,btn,el,dialog,closeConversation:endConversation});
 let queue = Promise.resolve();
+let districtEpoch=0;
+function clearDistrictTV(){
+  districtEpoch++;
+  if(!s?.ps0?.active)return;
+  delete s.me.thinking;delete s.me.replay;
+  broadcast.unmount();
+}
+window.addEventListener('offline',clearDistrictTV);
+window.addEventListener('pagehide',clearDistrictTV);
 function send(op, args = {}, done) {
+  const epoch=districtEpoch;
   const practice=!!s?.broadcast?.practice;
   const psRevision=s?.ps0?.active?s.ps0.revision:undefined;
   busy++;
@@ -120,6 +130,10 @@ function send(op, args = {}, done) {
       });
       if (!res.ok) {
         const message = await res.text();
+        if(s?.ps0?.active&&((!op&&res.status===403)||message==='Invite needed'||message==='Not permitted'||
+          message==='Unlock God Mode first.'||message==='Timeline changed. Reload before continuing.')){
+          clearDistrictTV();psClock.update({});
+        }
         if(practice && message.startsWith('Practice ended')){location.reload();return}
         if(privateGame && res.status===403 && (!op || message==='Not permitted')){location.replace('./');return}
         if ((!s && realm!=='Eville') || (realm==='PS0' && res.status===403 && message==='Unknown school.')) {
@@ -149,9 +163,10 @@ function send(op, args = {}, done) {
       $("loading").hidden = true;
       const initial = !s;
       const received=await res.json();
+      if(received.ps0?.active&&(epoch!==districtEpoch||!navigator.onLine))return;
       if(op==='enterRealm'){done();return;}
       // Drop any open school cards/observation as soon as authority disappears.
-      if(s?.ps0 && !received.ps0 && !received.broadcast?.practice){location.reload();return;}
+      if(s?.ps0 && !received.ps0 && !received.broadcast?.practice){psClock.update({});location.reload();return;}
       const wasPractice=s?.broadcast?.practice;
       s = received;
       if(wasPractice&&!s.broadcast?.practice&&!privateGame)$('share-game').hidden=false;
@@ -182,7 +197,7 @@ function send(op, args = {}, done) {
       if (!op && !s.broadcast?.practice && s.me.reflection?.due && (!s.me.reflection.firstPrompt || explored >= 60000) &&
           mapVisible() && !held && !target && !gesture && busy === 1) askQuestion(false);
     })
-    .catch((e) => { stop(); error(e.message); })
+    .catch((e) => { if(!op&&s?.ps0?.active)clearDistrictTV();stop(); error(e.message); })
     .finally(() => (busy--));
   return queue;
 }
@@ -278,6 +293,10 @@ $("username").onclick = () => {
 };
 $("grade").onclick = () => {
   if(s.campus)return campus.yearbook();
+  if(s.ps0?.active){
+    show(s.me.graduated?'Graduated':gradeLabel(s.me.grade)+' Grade');
+    return el('p',s.me.graduated?'Open Schoolverse to observe the district or revisit earlier timelines.':'Grades advance at the first school opening on or after August 24. Grade 9 moves to High. After grade 12 you graduate.');
+  }
   show(gradeLabel(s.me.grade) + " Grade");
   el("p", "You're in sixth grade. Everyone stays in sixth grade during this playtest.");
 };
@@ -286,6 +305,7 @@ function goLive() {
 }
 $("status").onclick = () => {
   handset(modeLabel(s.me.mode),"app");
+  if(s.ps0?.tauAuto!==undefined&&!s.broadcast?.practice)tauSetting(content,()=>$('status').click());
   if(s.me.observing){
     el('p','Watch your avatar without taking control. This never turns on discretionary Auto.');
     btn('Take control',()=>send('takeControl',{},()=>dialog.close()));return;
@@ -419,6 +439,10 @@ async function sharePanel(invitation,school){
     });
   }
   try {
+    await drawQR(url,zoom);
+  }catch{zoom.remove();feedback.textContent='QR unavailable. You can still copy the link.'}
+}
+async function drawQR(url,zoom){
     const {qrcode}=await import('./qrcode.js');
     const qr=qrcode(0,'M');qr.addData(url);qr.make();
     const n=qr.getModuleCount(),canvas=el('canvas','',zoom);
@@ -426,7 +450,7 @@ async function sharePanel(invitation,school){
     const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.fillStyle='black';
     for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*8,(y+4)*8,8,8);
-  }catch{zoom.remove();feedback.textContent='QR unavailable. You can still copy the link.'}
+    return canvas;
 }
 portrait($("face"), 0);
 $("look").onclick = () => portrait($("face"), (look = (look + 1) % 4));
@@ -490,7 +514,7 @@ function render() {
   const label=$('campus-label');
   label.hidden=!s.campus&&!privateGame&&!s.ps0?.active;
   if(s.ps0?.active){
-    document.title=label.textContent='P.S. 0 Middle School';
+    document.title=label.textContent=p.graduated?'P.S. 0 · Graduated':p.grade>=9?'P.S. 0 High School':'P.S. 0 Middle School';
     $('share-game').hidden=true;
     label.onclick=mySchools;
   }
@@ -517,7 +541,7 @@ function render() {
   $('talk').textContent = options.length>1 ? `Nearby (${options.length})` : options[0]?.[0] ?? '';
   if(!s.broadcast)$("clock").textContent = `Day ${s.day} · ${s.time} · ${s.period}`;
   $("username").textContent = p.name;
-  $("grade").textContent = gradeLabel(p.grade);
+  $("grade").textContent = s.ps0?.graduated?'Grad':gradeLabel(p.grade);
   $("status").textContent = modeLabel(p.mode);
 
   $("location").textContent = "◆ " + (p.room ? s.rooms[p.room] : hallName(p))+(s.ps0?.active?` · Wing ${p.wing||1}`:'');
@@ -529,6 +553,15 @@ function render() {
   layoutGame(p);
   if(s.ps0?.progress<1)nextPoll=0;
   psClock.update(s);
+  if($('districtInbox')&&$('districtInbox').dataset.revision!==String(s.ps0?.revision))$('districtInbox').remove();
+  if(dialog.open&&$('tauCheck')){
+    if($('tauCheck').dataset.state!==verificationKey())tauPhone();
+    else for(const item of $('tauCheck').querySelectorAll('[data-code]')){
+      const v=s.me.verification,qr=[v?.shown,...v?.requests??[]].find(q=>q?.code===item.dataset.code);
+      if(qr)item.textContent=timeLeft(qr);
+    }
+  }
+  if($('supper'))renderSupper($('supper'));
 }
 // Move the original controls, retaining their handlers and the after-hours TV layout.
 function layoutGame(p){
@@ -562,6 +595,36 @@ function converse(q, saved = false) {
   const answers = $("answers");
   answers.hidden = false;
   if (saved) el("small", "Saved in your private notebook.", answers);
+  if(!saved&&s.report?.heard)el('small',`${q.name} says: “${s.report.heard.replace(/\.$/,'')}.”`,answers);
+  if(!saved&&(s.report?.game||s.report?.reply)){
+    if(s.report.reply)el('small',`${q.name} asks: “Play rock, paper, scissors?”`,answers);
+    const options=s.report.reply?[['Play a round','yes'],['No thanks','no']]:[['Ask to play rock, paper, scissors',true]];
+    const buttons=options.map(([label,game])=>btn(label,()=>{
+      buttons.forEach(button=>button.disabled=true);
+      send('talk',{id:q.id,game},()=>{
+        if(conversation===turn){buttons.forEach(button=>button.remove());el('small',s.report.result,answers)}
+      });
+    },answers));
+  }
+  if(!saved&&s.report?.tauShare){
+    const revision=s.ps0.revision;
+    const invite=btn('Share Tau invitation',()=>{
+      if(s.ps0?.revision!==revision)return;
+      invite.disabled=true;
+      send('psTau',{action:'share',id:q.id},()=>{
+        if(conversation===turn){invite.remove();el('small',s.report?.tauDelivered===true?'Tau invitation shared.':'Delivery not confirmed.',answers)}
+      });
+    },answers);
+  }
+  if(!saved&&s.report?.offer){
+    const {claim,step}=s.report.offer;
+    const share=btn('Share: '+claim,()=>{
+      share.disabled=true;
+      send('talk',{id:q.id,share:step},()=>{
+        if(conversation===turn){share.remove();el('small','Report shared.',answers)}
+      });
+    },answers);
+  }
   if (!done && q.task) {
     const help = btn("Help " + q.name, () => {
       help.disabled = true;
@@ -1094,7 +1157,7 @@ function backpack(){
       if(p.room||p.x!==8||p.y!==15){
         btn('Walk to lift',()=>{dialog.close();navigateTo({x:8,y:15})});return;
       }
-      for(let wing=1;wing<=6;wing++)btn('Wing '+wing,()=>send('wing',{wing},()=>dialog.close()));
+      for(let wing=1;wing<=s.ps0.wings;wing++)btn('Wing '+wing,()=>send('wing',{wing},()=>dialog.close()));
     });
     if(s.me.wing>1)return;
   }
@@ -1115,7 +1178,7 @@ function openLocker(){
       for(const look of [2,s.me.look,1]){
         const face=el('canvas','',photo);face.width=face.height=128;portrait(face,look);
       }
-      el('div',s.campus?`${s.campus.school} · Grade ${s.me.grade}`:`${s.privateSchool||(s.ps0?.active?'P.S. 0':'Eville')} · Grade 6`,photo);
+      el('div',`${s.campus?.school||s.privateSchool||(s.ps0?.active?'P.S. 0':'Eville')} · ${s.ps0?.graduated?'Graduated':'Grade '+s.me.grade}`,photo);
     }else el('span',item==='Star sticker'?'★':'◀ '+(s.privateSchool||s.campus?.school||(s.ps0?.active?'P.S. 0':'EVILLE')),inside);
   }
   for(const theme of ['Blue','Mint','Coral','Plum']){
@@ -1274,11 +1337,49 @@ function familyThread(thread){
   input.oninput=()=>submit.disabled=input.readOnly||!input.value.trim();input.oninput();
   el('small','Saved in the game. Leave out personal details.',view).className='composeHint';
 }
-import {cards,clockPanel,highSchool} from './schoolverse.js';
+import {cards,clockPanel,highSchool,showMemories,showFamily} from './schoolverse.js';
 const psClock=clockPanel({el,btn,handset,send,paint,schools:mySchools,state:()=>s,dialog,show});
+function renderSupper(panel){
+  const meal=s.me.supper,revision=s.ps0?.revision;
+  const stamp=JSON.stringify([revision,meal,s.me.mode]);
+  if(panel.dataset.stamp===stamp)return;
+  if(panel.dataset.stamp&&dialog.open)return mySchools();
+  panel.dataset.stamp=stamp;panel.replaceChildren();
+  if(!meal){el('small','Kitchen table · School days, 6:30–7 PM Chicago. Come back for supper.',panel);return}
+  el('b',`Kitchen table · ${meal.slot?'Clearing up':'Supper'}`,panel);
+  el('div','With '+meal.peers.map(q=>`${q.name} (G${q.grade})`).join(' and '),panel);
+  for(const v of meal.lines){
+    const who=v.incoming?v.name:`You → ${v.name} · ${v.mode}`;
+    el('small',`${new Date(v.second*1000).toISOString().slice(11,16)} · ${who}`,panel);
+    el('div',`“${v.text}”`,panel);
+  }
+  if(meal.canSpeak){
+    el('small','Speak once or just listen. Nobody has to answer.',panel);
+    for(const q of meal.peers){
+      const answer=meal.lines.findLast(v=>v.id===q.id&&v.canReply);
+      const speak=decline=>{
+        if(s.ps0.revision!==revision)return;
+        send('psSupper',{date:meal.date,slot:meal.slot,id:q.id,decline});
+      };
+      if(answer?.homework){
+        btn(`Study with ${q.name}`,()=>speak(),panel);
+        btn(`Tell ${q.name}: No thanks`,()=>speak(true),panel);
+      }else btn(`${answer?'Answer':'Talk to'} ${q.name}`,()=>speak(),panel);
+    }
+  }else if(s.me.mode!=='Live')btn('Go Live at supper',()=>send('mode',{mode:'Live'}),panel);
+  el('small',meal.slot?'Supper ends at 7 PM.':'A second chance to talk at 6:45 PM.',panel);
+}
 function mySchools(){
   handset('Schoolverse','app');
   if(s.ps0?.active&&s.ps0.enabled)btn('God Mode',psClock.open).className='gold';
+  if(s.ps0?.active&&!s.broadcast?.practice){
+    const panel=el('section','');panel.id='supper';renderSupper(panel);
+    const c=s.me.concern;
+    if(c){el('b','My current concern');el('div',c.text);el('small',`Since ${c.date} · ${c.time}`)}
+    showFamily(el,el('section',''),s.me.house);
+    showMemories(el,el('section',''),s.me.recollection,s.rooms,s.me.growth);
+    btn('My episodes',()=>psClock.episodes());
+  }
   const leave=hash=>{sessionStorage.removeItem('school-universe');location.hash=hash;location.reload()};
   cards({el,btn,state:s,changeWorld,
     nominations:()=>s.ps0?.active?leave('nominations'):schools(),
@@ -1346,6 +1447,123 @@ function nominateSchool(){
   }).className='gold';
   btn('Back to search',()=>schools());
 }
+function tauSetting(parent,refresh){
+  const {revision,tauAuto}=s.ps0;
+  const card=el('article','',parent);
+  el('b',`Tau Auto · ${tauAuto?'On':'Off'}`,card);
+  el('p','Only during Auto, your character may consider invitations, decline, join, share invitations in permitted chats, show a fictional ID by QR, scan or attest in person. Never votes.',card);
+  const button=btn(tauAuto?'Turn off Tau Auto':'Allow Tau Auto',()=>{
+    if(s.ps0?.revision!==revision||!card.isConnected)return;
+    button.disabled=true;
+    send('psTau',{action:'auto',enabled:!tauAuto},()=>{if(dialog.open&&card.isConnected)refresh()}).finally(()=>button.disabled=false);
+  },card);
+}
+function tauButton(parent,label,action,link){
+  const revision=s.ps0.revision;
+  const button=btn(label,()=>{
+    if(s.ps0?.revision!==revision||!parent.isConnected)return;
+    button.disabled=true;
+    send('psTau',{action,link},()=>{if(dialog.open&&parent.isConnected)tauPhone()}).finally(()=>button.disabled=false);
+  },parent);
+}
+const timeLeft=qr=>`${qr.left} simulated second${qr.left===1?'':'s'} left`;
+function verificationKey(){
+  const v=s.me.recollection?.tau;
+  return JSON.stringify([v?.status,v?.progress,s.me.verification],(k,v)=>k==='left'?undefined:v);
+}
+function verification(card,v){
+  const panel=el('div','',card),live=s.me.verification,revision=s.ps0.revision;
+  panel.id='tauCheck';panel.dataset.state=verificationKey();
+  const {direct,peers}=v.progress;
+  const grade=s.me.grade;
+  el('p',`Grade ${grade} · ${grade<9?direct+'/4 first members · ':''}${peers}/3 peer confirmations`,panel);
+  if(!live)return el('small','Go Live and wait for the clock to catch up to check a QR.',panel);
+  function act(label,action,fields){
+    const button=btn(label,()=>{
+      if(!panel.isConnected||s.ps0?.revision!==revision)return;
+      button.disabled=true;
+      send('psTau',{action,...fields}).finally(()=>button.disabled=false);
+    },panel);
+    return button;
+  }
+  function timer(qr){el('small',timeLeft(qr),panel).dataset.code=qr.code}
+  if(!v.verified){
+    el('p',direct<4?`Meet a verified ${grade===8?'High student':grade===6?'seventh grader':'eighth grader'}. The first four confirmations count, not the first four scans.`:
+      `Meet three different verified ${grade>=9?'High students':gradeLabel(grade)+' graders'}. Confirmations never expire.`,panel);
+    el('small','At school or supper, show your QR to one student. Scanning reveals the three fictional facts above. Stay nearby. A new QR replaces the last one.',panel);
+    if(live.shown){
+      el('b',`Showing ${live.shown.name} · simulated QR`,panel);timer(live.shown);
+      drawQR(live.shown.code,panel).then(c=>c.setAttribute('aria-label','Verification QR')).catch(()=>el('small','QR preview unavailable.',panel));
+      el('small','Let the district clock run for a response. They can say no or wait.',panel);
+    }
+    for(const q of live.nearby)act('Show QR to '+q.name,'show',{id:q.id});
+    if(!live.nearby.length)el('small','Nobody eligible nearby right now.',panel);
+  }else if(!live.requests.length)el('small','No verification QR shown to you right now.',panel);
+  for(const qr of live.requests){
+    const {id,code,identity}=qr;el('b',`${qr.name} · simulated QR`,panel);timer(qr);
+    if(!identity){act('Scan QR from '+qr.name,'scan',{id,code});continue}
+    el('p','Confirm only if you know this character and can vouch for each fictional fact.',panel);
+    const checks=['alias','band','sex'].map((key,i)=>{
+      const label=el('label','',panel),box=el('input','',label);box.type='checkbox';
+      label.append(['Alias','Grade community','Biological sex'][i]+': '+identity[key]);
+      box.onchange=()=>confirm.disabled=!checks.every(c=>c.checked);return box;
+    });
+    const confirm=act('Confirm all three facts','attest',{id,code,alias:true,band:true,sex:true});confirm.disabled=true;
+    act('Refuse verification','refuse',{id,code});
+  }
+}
+const hasTau=v=>v&&(v.link||v.opened||v.joined||['Deferred','Declined'].includes(v.status));
+function tauPhone(){
+  const v=s.me.recollection?.tau;
+  if(!hasTau(v))return districtInbox();
+  handset('Tau','app');
+  const list=el('section','');list.id='districtInbox';list.dataset.revision=s.ps0.revision;
+  const card=el('article','',list);
+  el('b',v.joined&&!v.verified?'Pending verification':v.status,card);
+  el('p',`P.S. 0 ${s.me.grade>=9?'High':'Middle'} · Fictional only`,card);
+  if(v.status==='Opened')el('p','Looking for project partners? See how students can work together on Tau. You haven’t joined.',card);
+  if(v.disclosure)el('p',v.disclosure,card);
+  if(v.identity){
+    el('div',`Character alias: ${v.identity.alias} · Band: ${v.identity.band}`,card);
+    el('div',`Fictional biological sex: ${v.identity.sex}`,card);
+    el('small','Generated for this character only, for later peer attestation.',card);
+  }
+  if(s.me.graduated)return;
+  if(v.joined)verification(card,v);
+  else if(s.me.mode!=='Live')el('small','Go Live to choose for yourself.',card);
+  else{
+    const choose=(label,action)=>tauButton(card,label,action,v.link);
+    if(!v.opened&&!['Deferred','Declined'].includes(v.status))choose('Open Tau','open');
+    if(v.status==='Opened')choose('Read how Tau works','read');
+    if(v.status==='Informed')choose('Accept terms','accept');
+    if(v.status==='Accepted')choose('Confirm character and join','confirm');
+    if(['Deferred','Declined'].includes(v.status))choose('Reconsider','reconsider');
+    else choose('Not now','defer');
+    if(v.status!=='Declined')choose('Decline Tau','decline');
+  }
+  tauSetting(list,tauPhone);
+  for(const d of v.decisions??[])el('small',`${d.date} · ${new Date(d.second*1000).toISOString().slice(11,16)} · ${d.reason}: ${d.text}`,list);
+}
+function districtInbox(){
+  handset('Inbox','app');
+  const list=el('section','');list.id='districtInbox';list.dataset.revision=s.ps0.revision;
+  const messages=s.me.recollection?.tau?.inbox;
+  if(!messages?.length){el('p','No messages yet.',list);return}
+  for(const m of messages.slice().reverse()){
+    const card=el('article','',list);
+    el('b',`Tau · ${m.kind}`,card);
+    el('div',`${m.name} · ${m.date} · ${new Date(m.second*1000).toISOString().slice(11,16)}`,card);
+    el('p',`“${m.text}”`,card);
+    if(m.kind==='QR')drawQR(m.link,card).then(c=>c.setAttribute('aria-label',`Tau QR from ${m.name}`)).catch(()=>el('div','QR unavailable.',card));
+    const v=s.me.recollection.tau;
+    el('div',m.link,card);el('small',v.link===m.link?`Tau · ${v.status}`:'P.S. 0 only · Unopened',card);
+    if(hasTau(v))btn('View Tau',tauPhone,card);
+    else if(s.me.mode==='Live'){
+      tauButton(card,'Open Tau from '+m.name,'open',m.link);
+      tauButton(card,'Not now','defer',m.link);tauButton(card,'Decline Tau','decline',m.link);
+    }else el('small','Go Live to open this invitation.',card);
+  }
+}
 function phone(){
   handset(`${s.me.name}’s ${s.campus?.device||'phone'}`,'launcher');if(s.campus?.era!=='paper')wallpaper();
   phoneOpen=true;
@@ -1382,6 +1600,8 @@ function phone(){
   app('Backpack','#ffb28e','M6 28V13Q6 6 16 6Q26 6 26 13V28ZM11 6V3H21V6M10 26V17H22V26M11 21H21',backpack,!s.me.locker.read);
   app('Family','#a4edff','M3 6H29V23H15L8 29V23H3ZM10 13Q13 8 16 13Q20 8 22 13L16 19Z',familyInbox,familyNotice(s.me.phone));
   grid.lastElementChild.firstElementChild.id='family-app';
+  if(s.ps0?.active&&hasTau(s.me.recollection?.tau))app('Tau','#83ebec','M5 7H27M16 7V26',tauPhone);
+  if(s.ps0?.active)app('Inbox','#b2e7ff','M3 7H29V25H3ZM3 7L16 18L29 7',districtInbox,!!s.me.recollection?.tau?.inbox.length);
   if(s.broadcast){
     app('Calendar','#f7ac87','M4 7H28V27H4ZM4 13H28M10 4V10M22 4V10M12 20L15 23L21 17',broadcast.calendar);
     app('Replay','#83ebec','M9 10H3V4M4 10A12 12 0 1 1 5 23M13 11L22 16L13 21Z',broadcast.replay);

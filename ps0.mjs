@@ -1,6 +1,16 @@
 // AGPL-3.0-only • Isolated ordinary school worlds, not alternate gameplay.
 import {studentStore} from './population.mjs';
-import {schools,observeHigh} from './ps0-high.mjs';
+import {tauView,enterTau,setTauAuto} from './ps0-tau.mjs';
+import {districtFamilies,familyChange} from './ps0-families.mjs';
+import {recollection} from './ps0-memory.mjs';
+import {studentAnswers,tendencies} from './reflections.mjs';
+import {growthView} from './ps0-growth.mjs';
+const avatarGrowth=p=>growthView(p.mind,tendencies(p.answers),p.soul);
+import {episodes} from './ps0-episodes.mjs';
+import {courses,supper,tableView,supperSlot} from './ps0-supper.mjs';
+import {progress,phone,reply} from './ps0-membership.mjs';
+import {residentView,concernView,memory} from './school-mind.mjs';
+import {schoolYears,observeHigh} from './ps0-high.mjs';
 import {schoolTime,timetable,clockLabel} from './broadcast.mjs';
 const genesis=Date.parse('2026-08-24T12:30Z');
 const dispositions=['goal','interest','social','conflict','avoid','values'];
@@ -14,6 +24,11 @@ function changed(p,profile){
 }
 const restricted=['enroll','ackRegistration','share','replaceInvite','schools','schoolVote','nominateSchool','advanceGrade'];
 const DAY=86400000;
+// schoolTime.day advances only at 07:30 on an actual school day.
+function schoolYear(time){
+  const date=new Date(schoolTime(time).day*DAY).toISOString();
+  return Number(date.slice(0,4))-Number(date.slice(5,10)<'08-24');
+}
 const stamp=time=>{
   const {date,second}=schoolTime(time);
   return date+'T'+new Date(second*1000).toISOString().slice(11,19);
@@ -33,7 +48,11 @@ function bell(time){
 // Between these boundaries the ordinary engine has no state transition.
 function nextStep(line){
   const b=schoolTime(line.time),trip=line.world.players[0].routine;
-  if(!b.open)return instant(b.next,27000);
+  if(!b.open){
+    const next=courses.find(s=>s>b.second);
+    if(next&&Date.parse(b.date)/DAY===b.day)return line.time+(next-b.second)*1000;
+    return instant(b.next,27000);
+  }
   if(trip&&!trip.override&&trip.step<trip.path.length)return line.time+1000;
   const slice=34200/48,elapsed=b.second-27000;
   const nextTick=Math.ceil((Math.floor(elapsed/slice)+1)*slice);
@@ -41,10 +60,28 @@ function nextStep(line){
 }
 const active=book=>book.lines[book.active];
 const target=(line,now)=>line.trip?.to??(line.anchor?Math.max(line.time,line.anchor.at+1000*Math.floor((now-line.anchor.wall)/1000)):line.time);
-const clockFields={unlock:['key'],lock:[],bell:[],day:[],week:[],set:['date'],pause:[],resume:[],save:[],live:[],reset:[],switch:['index'],restore:['index']};
+const clockFields={pair:[],unlock:['key'],lock:[],bell:[],day:[],week:[],set:['date'],pause:[],resume:[],save:[],live:[],reset:[],switch:['index'],restore:['index']};
 export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
-  const campuses=schools(engine.npcs(0),engine.school.doors);
-  const students=studentStore(db,campuses,engine);
+  const campuses=schoolYears(engine.npcs(0),engine.school.doors);
+  const enrollment=line=>campuses.year(line.world.years);
+  const families=districtFamilies(db,campuses);
+  const students=studentStore(db,campuses,engine,families);
+  const archive=episodes(db);
+  function local(owner,line,world,ctx){
+    const b=world.broadcast,p=world.players[0],meeting=ctx.membership(world);
+    let me=ctx.member(p),others=[];
+    if(b.open)others=ctx.middle(b,p).filter(q=>!q.teacher).map(ctx.member);
+    else if(supperSlot(b)>=0)families.tables(owner,line,p,group=>{
+      const table=group.map((q,x)=>({...ctx.member(q),pose:{id:q===p?'avatar':q.id,index:q.index,name:q.name,look:q.look,room:'kitchen',x,y:0}}));
+      [me,...others]=table;
+    },true);
+    return [meeting,b,me,others];
+  }
+  function status(line,ctx,person,own=false){
+    const v=tauView(line,person.grade,person.mind,own);
+    if(v?.joined)v.progress=progress(ctx.membership(line.world),person);
+    return v;
+  }
   db.exec('CREATE TABLE IF NOT EXISTS ps0_main(owner TEXT PRIMARY KEY, body TEXT NOT NULL)');
   // Immutable post-command states. Branches reference a prefix; replay only the
   // ordinary scheduled steps after the last action, never resubmit a command.
@@ -64,10 +101,44 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
   const enabled=hosted||(typeof secret==='string'&&secret.length>=16);
   const god=(owner,now)=>hosted?owner===districtId:enabled&&until.get(owner)>now;
   const journals=db.prepare('SELECT owner,body FROM ps0_main WHERE owner '+(hosted?'=':'<>')+' ?');
+  function separateComparisons(owner,book){
+    const mixed=[...book.lines,...book.saves].filter(l=>l.scenario==='Traditional'&&l.world.tauBook);
+    if(!mixed.length)return;
+    const frames=new Map(),populations=new Map();
+    function separate(world){
+      delete world.tauBook;
+      const id=world.populationFrame;
+      if(!populations.has(id))populations.set(id,students.traditionalFrame(owner,id));
+      world.populationFrame=populations.get(id);
+    }
+    db.exec('SAVEPOINT separate_pairs');
+    try{
+      for(const line of mixed){
+        separate(line.world);
+        for(const f of line.history){
+          if(!frames.has(f.id)){
+            const w=JSON.parse(read.get(owner,f.id).body);separate(w);
+            frames.set(f.id,insert.run(owner,JSON.stringify(w)).lastInsertRowid);
+          }
+          f.id=frames.get(f.id);
+        }
+      }
+      save.run(owner,JSON.stringify(book));db.exec('RELEASE separate_pairs');
+    }catch(e){db.exec('ROLLBACK TO separate_pairs; RELEASE separate_pairs');throw e}
+  }
   for(const {owner,body} of journals.all(districtId)){
     try{
       const book=JSON.parse(body);
+      separateComparisons(owner,book);
+      archive.resume(owner,active(book));
       if(hosted)check(active(book).world.players.length===1 && Array.isArray(book.saves));
+      for(const line of [...book.lines,...book.saves]){
+        families.initialize(owner,line);
+        // Legacy frames have no evening decisions. Rewinding over that
+        // prefix must not create unrecorded relationships on the new line.
+        line.supperFrom??=Math.max(line.time,line.silentUntil??0);
+        line.growthFrom??=Math.max(line.time,line.silentUntil??0);
+      }
       live.set(owner,book);
     }catch{faults.add(owner)}
   }
@@ -80,17 +151,21 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     if(existing!==!!frames || existing!==!!profiles)faults.add(districtId);
   }
   function persist(owner,book){
-    try{students.flush(owner,active(book));save.run(owner,JSON.stringify(book))}
-    catch(e){faults.add(owner);live.delete(owner);throw e}
+    db.exec('SAVEPOINT district_save');
+    try{
+      students.flush(owner,active(book));save.run(owner,JSON.stringify(book));archive.clear(owner);
+      db.exec('RELEASE district_save');
+    }catch(e){faults.add(owner);live.delete(owner);db.exec('ROLLBACK TO district_save; RELEASE district_save');throw e}
   }
-  function fresh(profile,now,time,anchor){
+  function fresh(profile,now,time,anchor,scenario='Tau'){
     // Enrollment starts here, not months ago. Align both cameras to the
     // server's whole second; no pre-enrollment student decisions to replay.
-    const world=engine.fresh(profile,time,now);
+    const line={time,anchor,history:[],supperFrom:time,growthFrom:time,scenario},batch=archive.capture(profile.auth,line);
+    const world=line.world=engine.fresh(profile,time,now,batch);batch.flush();
     if(!hosted)share(world.players[0],profile);
-    const line={time,world,anchor,history:[]};
-    students.context(profile.auth,line);
-    remember(profile.auth,line);return line;
+    students.context(profile.auth,line).dirty=true;
+    families.enroll(profile.auth,world.players[0]);
+    remember(profile.auth,line);families.initialize(profile.auth,line,true);return line;
   }
   function liveStart(profile,now){
     const time=Math.floor(now/1000)*1000;
@@ -100,12 +175,26 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     const line=active(book),to=target(line,now);
     if(line.time<to){
       line.world=structuredClone(line.world);
-      students.attach(owner,line,line.world);
       const deadline=hosted?performance.now()+12:Infinity;
-      while(line.time<to&&budget--){
-        line.time=Math.min(to,nextStep(line));engine.sync(line.world,line.time);
-        if(performance.now()>=deadline)break;
-      }
+      archive.slice(owner,line,batch=>{
+        while(line.time<to&&budget--){
+          const due=line.world.tauBook?.reply;
+          const before=line.time;
+          line.time=Math.min(to,nextStep(line),due?instant(due.date,due.second):Infinity);
+          if(schoolYear(line.time)>schoolYear(before))students.promote(owner,line);
+          const ctx=students.attach(owner,line,line.world,line.time<=line.silentUntil?undefined:batch);
+          const home=line.world.players[0].household,day=home.day;
+          engine.sync(line.world,line.time);
+          families.syncSiblings(owner,line);
+          if(!line.world.broadcast.open&&line.time>line.supperFrom)supper({owner,line,world:line.world,families,ctx,b:line.world.broadcast});
+          if(due&&line.time>=instant(due.date,due.second)){
+            reply(...local(owner,line,line.world,ctx));ctx.dirty=true;
+          }
+          batch.flush();
+          if(home.day!==day)families.daily(home);
+          if(performance.now()>=deadline)break;
+        }
+      });
     }
     if(line.time<to)return true;
     if(line.trip){
@@ -150,6 +239,15 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     // Legacy journals cannot distinguish an initial pause from an explicit
     // pause. Only a privileged choice starts a new live branch.
     if(action==='live'){branch(liveStart(profile,now));return}
+    if(action==='pair'){
+      const opening=fresh(profile,now,genesis,null,'Traditional');
+      opening.pair=book.lines.length;
+      branch(opening);
+      // Fork before introducing Tau. Persist both opening frames for rewind.
+      const tau={...structuredClone(opening),scenario:'Tau'};
+      students.context(owner,tau).dirty=true;
+      remember(owner,tau);branch(tau);return;
+    }
     if(action==='reset'){
       branch(fresh(profile,now,genesis,null));return;
     }
@@ -181,7 +279,8 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
         branch(fresh(profile,now,to,line.anchor?{wall:now,at:to}:null));return;
       }
       const world=JSON.parse(read.get(owner,frame.id).body);
-      branch({history,world,time:frame.time,anchor:null,trip:{from:frame.time,to,running:!!line.anchor}});
+      branch({history,world,scenario:line.scenario,pair:line.pair,familyRoot:line.familyRoot,supperFrom:Math.min(to,line.supperFrom),growthFrom:Math.min(to,line.growthFrom),time:frame.time,anchor:null,head:archive.prefix(owner,line.head,to),silentUntil:to,
+        trip:{from:frame.time,to,running:!!line.anchor}});
       return;
     }
     line.trip={from:time,to,running:!!line.anchor};line.anchor=null;
@@ -191,6 +290,61 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     const line=active(book);
     if(!line.trip&&target(line,now)-line.time<=2000)run(owner,book,now,2);
     return line;
+  }
+  // Join on explicit God Mode snapshots only. Never fill in a missing cut or
+  // pass a comparison back into a mind. Read each relevant date once.
+  function compare(owner,line,subject,mind,name){
+    const view=recollection(mind,name),dates=new Map();
+    // Resolve at most six original contributions. Do not disclose the
+    // contributor’s other actions, reason or reaction to the witness.
+    for(const [i,r] of (mind?.reports??[]).entries()){
+      if(!r.citation)continue;
+      const [actor,second]=r.citation;
+      const {events}=archive.read(owner,line,actor,r.date,false,new Set([second]));
+      const recipient=(r.helper.index===(actor?actor-1:'avatar')?r.peer:r.helper).name;
+      const cut=events.find(e=>e.type===(actor?'help':'ContributionRecorded')&&e.peer?.name===recipient);
+      if(cut)view.reports[i].recorded={claim:`${cut.name} helped ${cut.peer.name}`,second};
+    }
+    for(const [i,m] of view.memories.entries()){
+      if(!m.belief)continue;
+      const trace=mind.memories[i],stamp=Math.abs(trace[7]);
+      if(!Number.isInteger(stamp))continue;
+      const date=new Date(stamp*1000).toISOString().slice(0,10);
+      if(!dates.has(date))dates.set(date,[]);
+      const type=subject===0?'ContributionRecorded':trace[7]<0?'received-help':'help';
+      dates.get(date).push({m,type,second:stamp%86400,peer:trace[1]==='avatar'?line.world.players[0].name:m.peer});
+    }
+    for(const [date,items] of dates){
+      const seconds=new Set(items.map(v=>v.second));
+      const {events}=archive.read(owner,line,subject,date,false,seconds);
+      for(const {m,type,second,peer} of items){
+        const cut=events.find(e=>e.second===second&&e.peer?.name===peer&&e.type===type);
+        if(cut)m.recorded={date,second,type:cut.type,peer:cut.peer.name};
+      }
+    }
+    return view;
+  }
+  function inspect(owner,book,now,a){
+    check(Object.keys(a).every(k=>['realm','op','follow','high','psRevision','inspect'].includes(k)));
+    const line=current(owner,book,now);check(line.time===target(line,now));
+    const district=enrollment(line),campus=a.high?district.high:district.middle;
+    const peerName=i=>i==='avatar'?'District avatar':district.actors[i]?.name;
+    const avatarPeer=id=>district.byId.get(id)?.name;
+    const revision=book.revision??0,student=campus.byId.get(a.follow);
+    const avatar=a.follow==='avatar'&&!a.high;
+    check((student||avatar)&&a.psRevision===revision&&!active(book).trip);
+    const house=families.view(owner,line,a.follow);
+    const context=students.context(owner,line),b=schoolTime(line.time);
+    if(avatar)return {id:'avatar',house,revision,stamp:stamp(line.time),tau:status(line,context,context.member(line.world.players[0])),
+      growth:avatarGrowth(line.world.players[0]),...compare(owner,line,0,line.world.players[0].mind,avatarPeer)};
+    const {index,name,id,grade}=student,{soul,weights,answers}=context.profiles[index];
+    const {goal,interest,social,avoid,conflict}=soul;
+    const life=context.lives[index],pose=context.cast(campus,b).find(q=>q.id===id);
+    return {id,name,grade,house,revision,stamp:stamp(line.time),tau:status(line,context,context.member(student)),goal,interest,social,avoid,conflict,weights:{...weights},
+      growth:growthView(life,weights,soul),answers:studentAnswers(name,answers),progress:life.progress,turns:life.turns,
+      concern:concernView(life),thought:residentView(life.thought,b,pose?.room),decision:archive.decision(owner,line,index+1),
+      acquaintances:Object.entries(life.bonds).map(([i,count])=>({name:peerName(i),count})).sort((a,b)=>b.count-a.count),
+      ...compare(owner,line,index+1,life,peerName)};
   }
   function request(profile,a,now,summary,appointment){
     if(hosted){
@@ -202,15 +356,49 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     check(!restricted.includes(a.op));
     const practice=a.practice||a.op==='rehearse'||a.op==='leavePractice';
     check(!practice||a.op!=='psClock');
+    if(a.op==='psReplay'){
+      check(Object.keys(a).every(k=>['op','realm','follow','high','date','psRevision'].includes(k)));
+      const book=live.get(owner);check(book);
+      const revision=book.revision??0;
+      check(a.psRevision===undefined||a.psRevision===revision);
+      check(a.date===undefined||typeof a.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(a.date));
+      check(a.high===undefined||a.high===true&&a.follow!==undefined);
+      const line=active(book);check(!line.trip);
+      let subject=0,name=line.world.players[0].name;
+      if(a.follow!==undefined){
+        check(god(owner,now));
+        const student=enrollment(line).byId.get(a.follow);check(student);
+        check(a.high?student.grade>=9:!campuses.high.byId.has(a.follow));
+        subject=student.index+1;name=student.name;
+      }
+      return {revision,name,...archive.read(owner,line,subject,a.date)};
+    }
     if(a.op==='psHigh'||a.op==='psFollow'){
-      const campus=a.op==='psHigh'?campuses.high:campuses.middle;
-      if(campus===campuses.middle)check(god(owner,now));
-      check(Object.keys(a).every(k=>['op','realm','follow','init'].includes(k)));
+      const personal=a.op==='psFollow';
+      if(personal)check(god(owner,now));
+      check(a.high===undefined||(personal&&a.high===true));
+      if(personal&&a.inspect===true){
+        const book=live.get(owner);check(book);
+        return inspect(owner,book,now,a);
+      }
+      check(Object.keys(a).every(k=>['op','realm','follow','init','high'].includes(k)));
       check(a.init===undefined||typeof a.init==='boolean');
       const book=live.get(owner);check(book,'Open Schoolverse to start the district.');
       const line=current(owner,book,now);
-      const cast=students.context(owner,line).cast(campus,schoolTime(line.time));
-      const view=observeHigh(line.time,a,check,campus,cast,engine.school);
+      const context=students.context(owner,line),b=schoolTime(line.time);
+      const campus=!personal||a.high?context.district.high:context.district.middle;
+      const view=observeHigh(line.time,a,check,campus,context.cast(campus,b),engine.school);
+      if(personal)view.revision=book.revision??0;
+      view.years=line.world.years??0;
+      if(a.init){
+        const p=line.world.players[0];view.enrolled=!p.graduated&&(p.grade>=9)===(campus===context.district.high);
+        if(personal&&a.high&&view.years)view.graduates=context.district.actors.filter(q=>q.graduated).map(({id,name})=>({id,name}));
+      }
+      if(personal&&view.focus){
+        const {index}=campus.byId.get(view.focus.id);
+        view.focus.thought=residentView(context.lives[index].thought,b,view.focus.room);
+        view.focus.concern=concernView(context.lives[index]);
+      }
       const advancing=line.time<target(line,now);
       if(view.traffic&&line.anchor&&!advancing){
         view.traffic.elapsed+=Math.max(0,(now-line.anchor.wall+line.anchor.at-line.time)/1000);
@@ -225,11 +413,11 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
     if(a.op||practice)check(a.psRevision===undefined||a.psRevision===(book.revision??0),
       'Timeline changed. Reload before continuing.');
     let line=current(owner,book,now);
-    if(!hosted&&!line.trip&&changed(line.world.players[0],profile)){
+    if(!hosted&&!line.pair&&!line.trip&&changed(line.world.players[0],profile)){
       line.world=structuredClone(line.world);share(line.world.players[0],profile);
       remember(owner,line);persist(owner,book);
     }
-    if(summary)return {time:clockLabel(schoolTime(line.time).second)};
+    if(summary)return {time:clockLabel(schoolTime(line.time).second),grade:line.world.players[0].grade,graduated:line.world.players[0].graduated};
     if(a.op)check(!line.trip&&line.time===target(line,now),'Wait for the simulation to finish.');
     const clock=a.op==='psClock';
     if(clock){
@@ -238,22 +426,84 @@ export function district(db,engine,check,secret=process.env.SCHOOL_PS0_KEY){
       line=active(book);
       if(line.trip?.to===line.time)run(owner,book,now,0);
     }
+    if(line.scenario==='Tau'&&!line.world.tauBook)students.context(owner,line);
     const world=structuredClone(line.world),p=world.players[0];
-    students.attach(owner,line,world);
-    if(!hosted)share(p,profile);
+    check(!p.graduated||!practice&&(!a.op||clock),'Graduated. Use Schoolverse to observe or revisit an earlier timeline.');
+    const batch=a.op&&!clock&&!practice?archive.capture(owner,line):null;
+    const ctx=students.attach(owner,line,world,batch);
+    if(!hosted&&!line.pair)share(p,profile);
     engine.sync(world,line.time);
-    const state=practice?engine.practice(world,a,now,owner+':'+(appointment??'local')+':'+(book.revision??0)):engine.play(world,clock?{}:a,now);
+    const dinner=a.op==='psSupper';
+    if(dinner){
+      check(!practice&&a.psRevision===(book.revision??0)&&Object.keys(a).every(k=>['op','realm','psRevision','practice','date','slot','id','decline'].includes(k)));
+      supper({owner,line,world,families,ctx,b:world.broadcast,action:a,check});
+    }
+    const tau=a.op==='psTau';
+    let recipient;
+    if(tau){
+      const setting=a.action==='auto';
+      const verification=['show','scan','attest','refuse'].includes(a.action);
+      const fields=a.action==='show'?['id']:a.action==='attest'?['id','code','alias','band','sex']:['id','code'];
+      check(!practice&&line.scenario==='Tau'&&a.psRevision===(book.revision??0)&&!p.inactive&&!p.graduated&&
+        Object.keys(a).every(k=>['op','realm','practice','psRevision','action',...(verification?fields:[setting?'enabled':a.action==='share'?'id':'link'])].includes(k)));
+      check(setting||p.mode==='Live'&&!p.observing,'Go Live before choosing.');
+      if(setting){
+        check(typeof a.enabled==='boolean'&&a.enabled!==(p.mind?.tauEntry?.auto??false));
+        setTauAuto({pose:p,mind:memory(p,world.broadcast)},world.broadcast,batch,a.enabled);
+      }else if(verification){
+        check(phone(...local(owner,line,world,ctx),a),'Check the current QR and meet in person with an eligible student.');
+        ctx.dirty=true;
+      }else if(a.action==='share'){
+        recipient=ctx.middle(world.broadcast,p).find(q=>q.id===a.id);
+        check(ctx.canInvite(p,recipient,world.broadcast),'Talk to a nearby student you haven’t invited.');
+      }else check(enterTau({pose:p,mind:p.mind,grade:p.grade},world.broadcast,ctx,a),
+        'Go Live and check your current Tau invitation.');
+    }
+    const command=recipient?{op:'talk',id:recipient.id}:clock||dinner||tau?{}:a;
+    const state=practice?engine.practice(world,a,now,owner+':'+(appointment??'local')+':'+(book.revision??0)):engine.play(world,command,now);
+    if(recipient){
+      check(ctx.shareTau(p,recipient,world.broadcast),'The invitation wasn’t delivered.');
+      state.report={tauDelivered:true};
+    }
     if(a.op&&!practice){
-      if(!clock){line.world=world;remember(owner,line)}
+      if(!clock){familyChange(p.household,a);batch.flush();line.world=world;remember(owner,line)}
       persist(owner,book);
-      if(!hosted&&['soul','answer','later'].includes(a.op))share(profile,p);
+      if(!hosted&&!line.pair&&['soul','answer','later'].includes(a.op))share(profile,p);
     }
     const end=target(line,now),from=line.trip?.from??line.anchor?.at??line.time;
-    const ps0={active:true,students:561,highStudents:825,revision:book.revision??0,time:state.time,stamp:stamp(line.time),target:stamp(end),
+    const district=ctx.district,campus=p.grade>=9?district.high:district.middle;
+    const ps0={active:true,grade:p.grade,graduated:p.graduated,wings:campus.wings,students:district.middle.roster.length+Number(p.grade<9),
+      highStudents:district.high.roster.length+Number(p.grade>=9&&!p.graduated),revision:book.revision??0,time:state.time,stamp:stamp(line.time),target:stamp(end),
       hosted,enabled,god:god(owner,now),running:!!line.anchor,progress:end===line.time?1:(line.time-from)/(end-from)};
-    if(ps0.god)Object.assign(ps0,{line:book.active,lines:book.lines.map(l=>stamp(l.time)),saves:book.saves.map(l=>stamp(l.time))});
+    if(ps0.god)Object.assign(ps0,{line:book.active,scenarios:book.lines.map(l=>l.scenario??'Traditional'),pairs:book.lines.map(l=>l.pair),lines:book.lines.map(l=>stamp(l.time)),saves:book.saves.map(l=>stamp(l.time))});
     const wing=state.me.wing??1;
-    state.lockers=campuses.middle.lockers.filter(l=>l.wing===wing);
+    if(!state.broadcast?.practice)state.me.house=families.view(owner,line,'avatar',p);
+    if(!state.broadcast?.practice){
+      if(state.broadcast&&!state.broadcast.open&&line.time===end)
+        state.me.replay=archive.television(owner,line,state.me.replay);
+      if(state.broadcast?.open&&line.time===end){
+        const latest=archive.current(owner,line);
+        if(latest){
+          delete state.me.thinking;
+          if(latest.room===p.room&&latest.wing===(p.wing??1)){
+            const {type,date,second,room,look,title,text,feeling}=latest;
+            state.me.thinking={type,date,second,time:clockLabel(second),room,look,title,text,feeling};
+          }
+        }
+      }
+      state.me.recollection=recollection(p.mind,id=>district.byId.get(id)?.name);
+      state.me.growth=avatarGrowth(p);
+      if(line.scenario==='Tau')ps0.tauAuto=p.mind?.tauEntry?.auto??false;
+      if((p.mind?.tau||p.grade>6)&&line.scenario==='Tau'){
+        const v=state.me.recollection.tau=status(line,ctx,ctx.member(p),true);
+        if(v.joined&&p.mode==='Live'&&!p.observing&&!p.inactive&&!p.graduated&&line.time===end)
+          state.me.verification=phone(...local(owner,line,world,ctx));
+      }
+      state.me.supper=tableView(world.broadcast,p.mind,state.me.house,p.mode==='Live'&&!p.observing&&line.time===end);
+    }
+    if(!state.broadcast?.practice&&p.mode==='Live'&&p.mind?.invitation&&state.broadcast?.open)
+      state.me.recollection.invitation=p.mind.invitation.name;
+    state.lockers=campus.lockers.filter(l=>l.wing===wing);
     return {...state,ps0,evilleTime:clockLabel(schoolTime(now).second)};
   }
   return {request,tick};

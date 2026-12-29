@@ -1,16 +1,44 @@
 // AGPL-3.0-only • Private replay stays on the signed-in client.
-import {episodeArt as art,paint} from './art.js';
+import {episodeArt as art,paint,portrait} from './art.js';
 import {npcScene,receiver} from './air.js';
 import {episodeSpot} from './spots.js';
 
 // A retained event is evidence of a moment, not a recording of the time between.
 // Never fill gaps with a timetable, current bystanders or the test screenplay.
-function makeDay(me){
+const clock=e=>new Date(e.second*1000).toISOString().slice(11,19);
+function districtCuts(events){
+  return events.map((e,index)=>{
+    const silent=['Inner','Heart','Report'].includes(e.type);
+    const prior=events[index-1];
+    const together=prior&&prior.room===e.room&&prior.wing===e.wing&&
+      (prior.second!=null?prior.second===e.second:e.response&&prior.time===e.time);
+    const reply=silent&&together&&(
+      (e.response&&['Conversation','Wave','ContributionRecorded'].includes(prior.type))||
+      (prior.type==='Class'&&e.type==='Inner')||
+      (prior.peer&&prior.peer.name===e.peer?.name&&['Conversation','talk','received-talk'].includes(prior.type)));
+    return {...e,index,time:e.second==null?e.time:clock(e),npc:e.peer??e.npc??(reply?prior.npc:null),
+      chapter:e.title?e:null,thought:silent?e:null,line:silent?(reply?prior:null):e};
+  });
+}
+function kitchen(canvas,event){
+  const c=canvas.getContext('2d');c.imageSmoothingEnabled=false;
+  const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+  rect(0,0,408,150,'#412e52');rect(0,6,408,94,'#f2bc86');
+  rect(0,99,408,51,'#9c5443');rect(0,104,408,6,'#e78b53');
+  const face=document.createElement('canvas');face.width=face.height=128;
+  for(const q of [event,event.peer].filter(Boolean)){
+    const x=78+126*q.x;
+    portrait(face,q.look);c.drawImage(face,x-40,16,80,80);
+    rect(x-33,116,66,19,'#fff4cd');rect(x-24,119,48,10,'#c98747');
+  }
+}
+function makeDay(me,district){
   const allowed=new Set(['Conversation','ContributionRecorded','Bell','Attendance','Class','Ditch','Wave','Visit']);
   const events=me.log.filter(e=>e.date && e.time && allowed.has(e.type) && Number.isInteger(e.room));
   const date=me.replay?.[0]?.date??events[0]?.date;
-  const full=[];
-  for(const event of me.replay?.length?me.replay:events.filter(e=>e.date===date).reverse()){
+  const records=me.replay?.length?me.replay:events.filter(e=>e.date===date).reverse();
+  const full=district?districtCuts(records):[];
+  if(!district)for(const event of records){
     const previous=full.at(-1);
     if(event.type!=='Inner')full.push({...event});
     else if(event.response && previous && !previous.thought && previous.time===event.time && previous.room===event.room){
@@ -20,6 +48,7 @@ function makeDay(me){
   // The short edit omits morning setup and some classroom digressions.
   // Both reels point at the same retained moments, never inferred wall time.
   const edited=full.filter((e,i)=>{
+    if(e.chapter)return true;
     if(e.type==='Inner')return i===full.length-1 || e.feeling==='relief' || e.feeling==='anticipation' && e.room!==0;
     return i===0 || i===full.length-1 || !['Bell','Attendance','Visit'].includes(e.type) ||
       full[i-1].room!==e.room && full[i-1].type!=='Attendance';
@@ -110,13 +139,13 @@ const layout=`<link rel="stylesheet" href="/receiver.css">
 <slot></slot>
 </section></div>`;
 
-export function mountPersonalTV(host,state,dialog){
+export function mountPersonalTV(host,state,dialog,archive){
   const root=host.shadowRoot??host.attachShadow({mode:'open'});
   root.innerHTML=layout;
   // Keep the school's own controls and listeners in light DOM. Return them
   // to their original positions when the broadcast resumes or owners change.
   const returns=[];
-  for(const node of [...host.parentElement.querySelectorAll(':scope > :not(#personalTV)'),
+  if(!archive)for(const node of [...host.parentElement.querySelectorAll(':scope > :not(#personalTV)'),
     ...document.querySelectorAll('#bellBar, #account, #campus-label, main > footer')]){
     const place=document.createComment('replay');
     node.replaceWith(place);
@@ -127,12 +156,18 @@ export function mountPersonalTV(host,state,dialog){
   const {me,rooms,hall,doors}=state();
   // Notebook cuts have no historical wing. Do not fabricate locker numbers.
   const school={rooms,hall,doors,me:{},lockers:state().ps0?.active?[]:undefined};
-  const {date,episode,day}=makeDay(me);
+  const district=state().ps0?.active;
+  const {date,episode,day}=makeDay(me,district);
   const sound=receiver($('.airVolume')), dial=$('#dial'), slider=$('#seek'), ad=$('.airAd');
   const canvas=$('canvas'),ctx=canvas.getContext('2d'),buf=document.createElement('canvas');
   buf.width=408;buf.height=240;
   const opt=$('#ads'),rate=$('#rate'),pause=$('#pause');
-  let channel=0,reel=episode,playing=true,disposed=false,signal,request,animation;
+  let channel=0,reel=episode,playing=!archive,disposed=false,signal,request,animation;
+  if(archive){
+    $('#chapters').open=true;
+    $('#dial').disabled=true;
+    $('#dial').setAttribute('aria-label','Archived episode');
+  }
   let nextFetch=0,last=performance.now(),flash=last+480,lastDraw=0,breakEnd=0;
   const markers=[];
   for(let at=60;at<episode.length-5;at+=60){
@@ -167,32 +202,44 @@ export function mountPersonalTV(host,state,dialog){
       highlight=active;
     }
     const room=event.room;
-    art.bg(buf,school,room);
-    // The camera moves, not the student's saved position or the school clock.
-    const npc=event.npc;
-    const arriving=event.type==='Attendance' || event.type==='Ditch' || event.type==='Visit';
-    const walk=arriving?Math.min(fraction*3,1):1;
-    const step=walk<1?Math.sign(Math.sin(walk*Math.PI*9)):0;
-    const x=npc?181:204-(1-walk)*61;
-    art.actor(x,150+Math.sin(fraction*Math.PI*4),event.look??me.look,step,npc||step?1:0);
-    if(npc)art.actor(226,150+Math.sin(fraction*Math.PI*10)*2,npc.look,0,-1);
-    const zoom=reel===episode?2.1+fraction*.45:1.65;
-    ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(buf,Math.round(204-(npc?204+fraction*12:x)*zoom),Math.round(192-150*zoom),408*zoom,240*zoom);
+    if(room==='kitchen'){
+      kitchen(buf,event);
+      ctx.drawImage(buf,0,0,408,150,0,0,408,306);
+    }else{
+      art.bg(buf,school,room);
+      // The camera moves, not the student's saved position or the school clock.
+      const npc=event.npc;
+      const arriving=event.type==='Attendance' || event.type==='Ditch' || event.type==='Visit';
+      const walk=arriving?Math.min(fraction*3,1):1;
+      const step=walk<1?Math.sign(Math.sin(walk*Math.PI*9)):0;
+      const x=npc?181:204-(1-walk)*61;
+      art.actor(x,150+Math.sin(fraction*Math.PI*4),event.look??me.look,step,npc||step?1:0);
+      if(npc)art.actor(226,150+Math.sin(fraction*Math.PI*10)*2,npc.look,0,-1);
+      const zoom=reel===episode?2.1+fraction*.45:1.65;
+      ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(buf,Math.round(204-(npc?204+fraction*12:x)*zoom),Math.round(192-150*zoom),408*zoom,240*zoom);
+    }
     $('#inside').textContent=event.thought?.text??'';
     $('#inside').hidden=!event.thought;
-    $('#dialogue').hidden=event.type==='Inner';
-    const speech=npc && event.type==='Conversation';
-    $('#words').textContent=event.type==='Inner'?'':speech?event.text.slice(npc.name.length+2):event.text;
-    $('#speaker').textContent=speech?npc.name:event.type==='ContributionRecorded'?'Helping out':event.type;
+    const line=district?event.line:event.type==='Inner'?null:event;
+    const npc=event.npc;
+    // The invited resident may be the speaker even on a received-talk row.
+    const speaker=['Conversation','talk','received-talk'].includes(line?.type)?
+      [line.name,npc?.name].find(name=>name&&line.text.startsWith(name+': '))??
+        (line.type==='talk'?line.name:npc?.name):null;
+    const speech=speaker&&speaker===npc?.name;
+    $('#dialogue').hidden=!line?.text;
+    $('#words').textContent=speaker&&line.text.startsWith(speaker+': ')?line.text.slice(speaker.length+2):line?.text??'';
+    $('#speaker').textContent=speaker??(line?.type==='ContributionRecorded'?'Helping out':line?.type??'');
     $('#dialogue').style.setProperty('--tail',speech?'62%':'46%');
-    $('#bug').textContent=event.time+' · '+rooms[room];
+    $('#bug').textContent=event.time+' · '+(room==='kitchen'?'Kitchen table':rooms[room]);
     $('#elapsed').textContent=stamp(reel.position)+' / '+stamp(reel.length);
     $('#note').textContent=date;
     slider.value=reel.position;
     pause.textContent=playing?'Pause':reel.position>=reel.length?'Replay':'Play';
+    archive?.show(event.index,playing,canvas);
   }
-  const chapters=day.cuts.filter(c=>c.event.thought);
+  const chapters=day.cuts.filter(c=>c.event.chapter||c.event.thought);
   const chapterRows=new Map();
   let highlight;
   function showChapters(personal){
@@ -206,22 +253,27 @@ export function mountPersonalTV(host,state,dialog){
       return;
     }
     if(entries.childElementCount)return;
+    const list=archive?entries.appendChild(document.createElement('div')):entries;
+    if(archive)list.id='episodeChapters';
     for(const cut of chapters){
       const {at,event}=cut;
       const row=document.createElement('button'),time=document.createElement('time'),title=document.createElement('b');
-      time.textContent=stamp(at);title.textContent=event.thought.title;
-      row.append(time,title,document.createElement('br'),event.thought.text);
+      const entry=event.chapter??event.thought;
+      time.textContent=stamp(at);title.textContent=entry.title;
+      if(archive)row.append(time,entry.text,document.createElement('br'),event.time+' · ',title,' · #'+(event.index+1));
+      else row.append(time,title,document.createElement('br'),entry.text);
       row.onclick=()=>{
         playing=false;day.position=at;reel=day;sync();
       };
       chapterRows.set(cut,row);
-      entries.append(row);
+      list.append(row);
     }
   }
   function sync(){
     const personal=channel===0,edited=reel===episode;
     for(const selector of ['.timeline','#transport','.tabs','#dialogue','#bug'])$(selector).hidden=!personal;
     $('#original').hidden=$('#episodeAds').hidden=!personal || !edited;
+    if(archive)$('#episodeAds').hidden=true;
     $('#caption').textContent=personal?me.name+' · '+(edited?'My Episode':'Full Day'):'Tuning in…';
     $('#elapsed').textContent=$('#note').textContent='';
     $('#description').textContent=personal?'From your school day · Gaps skipped':
@@ -253,7 +305,7 @@ export function mountPersonalTV(host,state,dialog){
   };
   function tune(n){
     request?.abort();request=null;signal=null;nextFetch=0;
-    channel=n;flash=performance.now()+420;$('.airBars').hidden=false;
+    channel=n;flash=archive?0:performance.now()+420;$('.airBars').hidden=!!archive;
     canvas.height=306;$('.airBadge').textContent='RE-RUN';sync();
   }
   dial.onclick=()=>{sound(3400,.32,.5);tune(channel===3?(date?0:1):channel+1)};
@@ -277,7 +329,7 @@ export function mountPersonalTV(host,state,dialog){
     if(disposed)return;
     animation=requestAnimationFrame(animate);
     const dt=Math.min(.3,(now-last)/1000);last=now;
-    if(document.hidden || dialog.open || !document.getElementById('station').hidden)return;
+    if(document.hidden || (archive?!dialog.open:dialog.open || !document.getElementById('station').hidden))return;
     if(channel && !request && now>=nextFetch){nextFetch=now+1000;fetchNPC()}
     if(now<flash)return;
     $('.airBars').hidden=!channel || !!signal;
@@ -301,7 +353,8 @@ export function mountPersonalTV(host,state,dialog){
   }
   tune(date?0:1);
   animation=requestAnimationFrame(animate);
-  return {dispose(){
+  return {jump(index){playing=false;reel=day;day.position=day.cuts[index].at;sync()},
+  toggle(){pause.click()},dispose(){
     for(const restore of returns)restore();
     disposed=true;cancelAnimationFrame(animation);request?.abort();root.replaceChildren();
   }};

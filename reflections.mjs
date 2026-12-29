@@ -111,6 +111,11 @@ const questions = [
 export function sampleAnswers(pick){
   return Object.fromEntries(questions.map(([id,,options])=>[id,pick(Object.keys(options))]));
 }
+export function studentAnswers(name,answers){
+  return questions.map(([id,scene,options])=>({
+    prompt:scene.replaceAll('@',name),answer:options[answers[id]]??null
+  }));
+}
 export function tendencies(answers = {}) {
   const weights = {talk:0, visit:0, help:0, known:0, new:0};
   const votes = Object.values(answers);

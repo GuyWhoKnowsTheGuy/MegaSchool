@@ -106,6 +106,52 @@ test('every numbered locker is visited in its wing by its assigned owner via the
    }
  }
 });
+test('residents lose specific memories, keep impressions and use them only for eligible ties',()=>{
+ const cast=['Jo','Casey','Alex'].map((name,index)=>({name,index,room:1,x:index+2,y:4,wing:1}));
+ const profiles=cast.map((_,i)=>({soul:{goal:'Connect',social:i?'Solo':'Familiar faces',avoid:'None',chat:true}}));
+ const lives=population.newLives(3),b={open:true,date:'2026-08-24',second:28800};
+ const meet=(i,op)=>assert(population.encounter(lives,1,cast[0],cast[i],op,profiles,b));
+ meet(2,'help');meet(1,'talk');meet(1,'talk');
+ const turn=(step,group)=>population.runStudents({profiles,lives,cast:group,b,step});
+ turn(40,cast.slice(0,1));
+ assert.equal(lives[0].memories.filter(m=>m[1]===1).length,1,'only reinforced introduction remains');
+ const before=structuredClone(lives);
+ turn(90,cast);assert.equal(lives[0].memories[0][1],2);
+ assert.equal(lives[0].memories.length,1);assert.equal(lives[0].impressions[2],4);
+ assert.equal(lives[2].impressions[0],2,'a Solo recipient was caught off guard');
+ lives.splice(0,3,...before);profiles[0].soul.chat=false;turn(90,cast);
+ assert.equal(lives[0].action,'study');assert.equal(lives[0].memories.length,1);
+});
+test('both schools: a blurred favor changes whom to approach, not who is eligible',()=>{
+ for(const base of [0,560]){
+   const cast=['Jo','Casey','Alex'].map((name,i)=>({name,index:base+i,room:1,x:i+2,y:4,wing:1}));
+   const profiles=[],lives=population.newLives(base+3),b={open:true,date:'2026-08-24',second:28800};
+   for(const p of cast)profiles[p.index]={soul:{goal:'Connect',social:'New faces',avoid:'None',chat:p===cast[0]}};
+   const meet=(step,q,op)=>assert(population.encounter(lives,step,cast[0],cast[q],op,profiles,b));
+   const turn=(step,group)=>population.runStudents({profiles,lives,cast:group,b,step});
+   meet(1,2,'help');meet(1,1,'help');meet(2,1,'talk');
+   turn(33,cast.slice(0,1));turn(33,cast.slice(2));
+   const self=lives[base],other=lives[base+2];
+   assert.equal(self.memories.at(-2)[2],'help','an early chat did not overwrite a clear favor');
+   meet(33,2,'talk');assert.equal(self.memories.at(-1)[2],'talk');assert.equal(other.memories.at(-1)[2],'received-talk');
+   const saved=structuredClone(lives);turn(34,cast);
+   assert.equal(self.memories[0][1],base+2);
+   lives.splice(0,lives.length,...saved);meet(34,2,'help');turn(35,cast);
+   assert.equal(lives[base].memories[0][1],base+1);assert.equal(lives[base].memories.at(-1)[2],'encounter');
+   assert.equal(lives[base+2].memories.at(-1)[2],'encounter');
+ }
+});
+test('a reminder after the newer chat fades cannot shorten a lingering memory or restore its setting',()=>{
+ const lives=population.newLives(2),profiles=[0,1].map(()=>({soul:{social:'Solo',goal:'Connect'}}));
+ const cast=['Jo','Casey'].map((name,index)=>({name,index,room:1,x:index+2,y:4,wing:1}));
+ const turn=step=>population.runStudents({profiles,lives,cast,step});
+ const meet=(step,op)=>assert(population.encounter(lives,step,...cast,op,profiles));
+ meet(0,'help');turn(42);meet(42,'talk');turn(65);
+ assert.equal(lives[0].memories.at(-1)[2],'talk');
+ meet(65,'help');turn(66);
+ assert.deepEqual(lives[0].memories.at(-1).slice(0,4),[0,1,'encounter',null]);
+ turn(85);assert(!lives[0].memories.some(m=>m[0]===0));
+});
 test('eligible resident initiates nearby contact, never at a distance or through another section',()=>{
  const life=population.newLives(1),profiles=[{soul:{goal:'Connect',social:'New faces',interest:'Art',walk:true,chat:true,help:true},weights:tendencies()}];
  const peer={id:'student',index:0,x:8,y:6,room:4,wing:1,section:1},avatar={x:7,y:6,room:4};

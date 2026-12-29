@@ -62,6 +62,36 @@ export function schools(base,doors){
   }
   return {middle:make(false),high:make(true)};
 }
+export function schoolYears(base,doors){
+  const {middle,high}=schools(base,doors),actors=[...middle.roster,...high.roster];
+  const register=(middle,high,actors)=>({middle,high,actors,byId:new Map(actors.map(q=>[q.id,q]))});
+  const opening=register(middle,high,actors),years=new Map([[0,opening]]);
+  // The append-only actor ordinal, not a locker or campus position, keys
+  // profiles, bonds, family records and episode streams on every branch.
+  opening.year=(age=0)=>{
+    if(years.has(age))return years.get(age);
+    const all=actors.map(q=>({...q,grade:q.grade+age}));
+    for(let intake=1;intake<=age;intake++)for(let j=0;j<187;j++){
+      const index=all.length;
+      all.push({index,id:`ms-intake-${intake}-${j}`,name:`${generated(j+187)} · ${intake}`,
+        grade:6+age-intake,look:index%4,lane:3000+index,mode:'NPC'});
+    }
+    for(const q of all)if(q.grade>12){q.graduated=true;q.grade=12;delete q.locker;delete q.wing}
+    function campus(base,isHigh){
+      const roster=all.filter(q=>!q.graduated&&(q.grade>=9)===isHigh).sort((a,b)=>a.grade-b.grade);
+      const reserve=age<7&&isHigh===(age>=3)?1:0,plans=new Map();
+      roster.forEach((q,i)=>{
+        const box=base.lockers[i+reserve];q.wing=box.wing;q.locker=box.number;
+        plans.set(q.id,schedule(q.grade,q.index%7+1));
+      });
+      return {...base,roster,byId:new Map(roster.map(q=>[q.id,q])),schedule:q=>plans.get(q.id)};
+    }
+    const result=register(campus(middle,false),campus(high,true),all);
+    if(age>=3&&age<7)result.avatarPlan=schedule(6+age,1);
+    years.set(age,result);return result;
+  };
+  return opening;
+}
 export const identity=({id,name,grade,locker,wing})=>({id,name,grade,locker,wing});
 // Main NPCs are functions of the current bell, not a second mutable clock.
 // Restoring the district time restores every campus pose, including pre-HS saves.

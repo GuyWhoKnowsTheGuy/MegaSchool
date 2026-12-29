@@ -114,3 +114,5 @@ footer,#note{color:#c4bbd2;font-size:12px;line-height:1.45}
 #entries button[aria-current=true]{background:#514068;box-shadow:inset 4px 0 #ffcf76;color:#fff2cc}
 #entries button[aria-current=true] time{color:#ffcf76}
 #entries time{color:#9be4d9;margin-right:10px;font:bold 13px monospace}
+#player #inside{max-height:60%;overflow:auto;pointer-events:auto}
+#player .airScreen:has(#dialogue:not([hidden])) #inside{max-height:31%}

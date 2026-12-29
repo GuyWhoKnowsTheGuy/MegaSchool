@@ -204,7 +204,7 @@ export function broadcastUI({
     }
     if(data.open || data.practice || s.me.account?.acknowledged===false)unmount();
     else {
-      const owner=JSON.stringify([s.privateSchool,s.campus?.id,s.me.id,s.me.name,s.me.replay?.[0]?.date]);
+      const owner=JSON.stringify([s.privateSchool,s.campus?.id,s.me.id,s.me.name,s.me.replay?.[0]?.date,s.ps0?.active?s.me.replay?.length:null]);
       if(receiverOwner!==owner){
         unmount();
         receiver=mountPersonalTV($('personalTV'),state,dialog);

@@ -76,7 +76,7 @@ test('high-school feed is authenticated, district-specific, public poses only an
   assert.equal((await post(a,data,'/play','https://example.org')).status,403);
   for(const forged of [{realm:'Eville'},{actor:1},{follow:'Pico'},{follow:'hs-101',dx:1},{practice:true},{action:'resume'}])
     assert.equal((await post(a,{...data,...forged})).status,403);
-  const read=()=>{const db=new DatabaseSync(path,{readOnly:true});try{return ['world','ps0_main','ps0_frames','student_profiles','ps0_lives'].map(name=>db.prepare('SELECT * FROM '+name).all())}finally{db.close()}};
+  const read=()=>{const db=new DatabaseSync(path,{readOnly:true});try{return ['world','ps0_main','ps0_frames','student_profiles','ps0_lives','ps0_episode'].map(name=>db.prepare('SELECT * FROM '+name).all())}finally{db.close()}};
   const feed=async(cookie,request=data)=>{
    const response=await post(cookie,request);assert.equal(response.status,200);assert(!response.headers.get('set-cookie'));return response.json();
   };
@@ -92,6 +92,20 @@ test('high-school feed is authenticated, district-specific, public poses only an
   assert(!/JasperZ|LimeZ|thought|soul|phone|owner|episode|account|auth|billing|invite|memory/i.test(JSON.stringify(scene)));
   assert.deepEqual(Object.keys(scene.focus).sort(),['commuter','from','grade','id','look','mode','name','room','to','x','y']);
   const tv=await (await fetch(origin+'/air.json')).json();assert(!tv.cast.some(q=>q.id.startsWith('hs-')));
+  const replay={op:'psReplay',date:'2026-08-24'};
+  for(const cookie of [a,b]){
+    assert.equal((await post(cookie,{...replay,follow:'Pico'})).status,403);
+    await feed(cookie,{op:'talk',id:'Pico'});
+    await feed(cookie,{op:'psClock',action:'unlock',key});
+  }
+  const stable=read();
+  for(const [cookie,name] of [[a,'JasperZ'],[b,'LimeZ']]){
+    assert.equal((await feed(cookie,replay)).name,name);
+    const episode=await feed(cookie,{...replay,follow:'Pico'});
+    assert.equal(episode.events[0].peer.name,name);assert(episode.events[1].text.includes(name));
+    assert.doesNotMatch(JSON.stringify(episode),/"(answers|soul|bonds|memories|auth|owner)"/);
+  }
+  assert.deepEqual(read(),stable);
   await feed(a,{op:'psClock',action:'unlock',key});await feed(a,{op:'psClock',action:'bell'});
   for(let i=0;i<30&&(await feed(a)).advancing;i++)await wait(100);
   assert.equal((await feed(a)).period,'Grade 9 advisory');assert.deepEqual(await feed(b),scene);

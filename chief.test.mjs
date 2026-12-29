@@ -19,6 +19,8 @@ test('authenticated appointments, exclusive district continuity and isolation',a
   const denied=async cookie=>{
     for(const op of [undefined,'enroll','psHigh','psFollow','psClock','move','rehearse','leavePractice','answer','observe'])
       assert.equal((await ps(cookie,{op,action:'unlock',key:'fixture-never-unlock'})).status,403);
+    for(const high of [true,undefined])assert.equal((await ps(cookie,{op:'psFollow',high,init:true})).status,403);
+    for(const follow of [undefined,'Pico','hs-101'])assert.equal((await ps(cookie,{op:'psReplay',date:'2026-08-24',follow,high:follow==='hs-101'||undefined})).status,403);
     assert.equal((await ps(cookie,{practice:true})).status,403);
   };
   await denied(a);
@@ -66,6 +68,9 @@ test('authenticated appointments, exclusive district continuity and isolation',a
   for(const op of ['psHigh','psFollow'])await act(a,{op,init:true});
   await act(a,{op:'rename',name:'DistrictKid'});
   await act(a,{op:'help',id:'Pico'});
+  assert.match((await act(a,{op:'psFollow',follow:'Pico'})).focus.thought.text,/DistrictKid/);
+  assert.equal((await act(a,{op:'psFollow',high:true})).focus.thought,null);
+  assert(!('thought' in (await act(a,{op:'psHigh'})).focus));
   await clock(a,'save');await clock(a,'reset');await clock(a,'restore',{index:0});
   const saved=await act(a);assert.equal(saved.me.name,'DistrictKid');assert.equal(saved.me.helped.Pico,1);
   await clock(a,'set',{date:'2026-08-24T17:01'});
@@ -80,13 +85,18 @@ test('authenticated appointments, exclusive district continuity and isolation',a
   assert((await act(a,{op:'rehearse'})).broadcast.practice);
   const lives=()=>read('SELECT body FROM ps0_lives ORDER BY id DESC LIMIT 1')[0].body;
   const history=lives();assert.equal(JSON.parse(history).length,1385);assert(JSON.parse(history)[0].bonds.avatar>0);
+  const inspect={op:'psFollow',follow:'Pico',inspect:true,psRevision:after.ps0.revision};
   assert.equal((await set(2,1)).status,200);await denied(a);
+  assert.equal((await ps(a,inspect)).status,403);assert((await act(b,inspect)).answers.length);
   assert.equal((await ps(b,{practice:true})).status,403);
   assert(!(await play(a)).json().ps0);
   const transferred=await act(b);assert.equal(transferred.me.name,'DistrictKid');assert(transferred.ps0.god);
+  const archive=await act(b,{op:'psReplay',date:'2026-08-24',follow:'Pico'});
+  assert.match(archive.events[1].text,/DistrictKid/);
   assert.deepEqual(transferred.ps0.lines,after.ps0.lines);assert.deepEqual(transferred.ps0.saves,after.ps0.saves);
   assert.doesNotMatch(JSON.stringify(transferred),/PersonalOnly|TestOak|TestPine|"auth"|"shareCode"/);
   assert.equal((await set(null,2)).status,200);await denied(b);
+  assert.equal((await ps(b,inspect)).status,403);
   const rows=read('SELECT body FROM ps0_main');
   await f.start();await denied(a);await denied(b);
   assert(read('SELECT body FROM ps0_main')[0].body===rows[0].body);

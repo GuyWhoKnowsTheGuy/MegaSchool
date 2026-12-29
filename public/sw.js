@@ -11,12 +11,14 @@ const shell = [
   "/512.png",
   "/app.webmanifest",
 ];
+const shellCache = "eville-pilot3";
 self.oninstall = (e) =>
-  e.waitUntil(caches.open("eville-pilot1").then((c) => c.addAll(shell)));
+  e.waitUntil(caches.open(shellCache).then((c) => c.addAll(shell)).then(() => self.skipWaiting()));
+self.onactivate = (e) => e.waitUntil(Promise.all([caches.delete("eville-pilot1"),caches.delete("eville-pilot2")]));
 self.onfetch = (e) => {
   if (
     e.request.method === "GET" &&
     shell.includes(new URL(e.request.url).pathname)
   )
-    e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+    e.respondWith(fetch(e.request).catch(() => caches.match(e.request, {cacheName: shellCache})));
 };

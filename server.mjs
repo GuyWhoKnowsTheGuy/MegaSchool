@@ -1,5 +1,8 @@
 // Copyright 2026 Mega School contributors • AGPL-3.0-only
-import {schoolMind,retainScene,ownerView,react} from './school-mind.mjs';
+import {schoolMind,retainScene,ownerView,react,avatarTurn} from './school-mind.mjs';
+import {fade,residualTrust,rememberedChats} from './ps0-memory.mjs';
+import {influence} from './ps0-growth.mjs';
+import {connection} from './relationships.mjs';
 import {schoolTick,registrationDeadline,schoolTime,personal,clockLabel,classmates,timetable} from './broadcast.mjs';
 import {crossing,floor,entrance,outside} from './public/halls.js';
 import { billingMonth, syncBilling, campusOps, campusCommand, campusView, schoolInfo, canPlay, promote } from './campus.mjs';
@@ -249,10 +252,10 @@ function airFrame(now, tick, realtime) {
       return {id,period:schedule.schedule[schedule.index].name};
     }) };
 }
-function record(p, t, type, text, why = "Your choice") {
+function record(p, t, type, text, why = "Your choice",peer) {
   const stamp=p.schoolNow;
   p.log.unshift({t,type,text,why,actor:p.mode,...clock(t),...(stamp?{time:clockLabel(stamp.second),date:stamp.date,room:p.room,look:p.look}:{})});
-  retainScene(p,p.log[0]);
+  retainScene(p,p.log[0],peer);
   p.log.length = Math.min(100, p.log.length);
 }
 const near = (p, q) =>
@@ -277,7 +280,7 @@ function useLocker(p,a) {
     box.items[a.item]=a.to;
   }
 }
-function meet(p, q, t, op, why) {
+function meet(p, q, t, op, why, classmates) {
   check(near(p, q), "Walk closer first");
   if (op === "help") {
     check(q.task,"No task available.");
@@ -302,7 +305,7 @@ function meet(p, q, t, op, why) {
       t,
       "ContributionRecorded",
       `With ${q.name}: ${q.task}. ${q.thanks}`,
-      why,
+      why,q,
     );
   } else
     record(
@@ -310,12 +313,12 @@ function meet(p, q, t, op, why) {
       t,
       "Conversation",
       `${q.name}: ${p.helped[q.id] === clock(t).day ? q.thanks : q.line}`,
-      why,
+      why,q,
     );
   // Keep the appearance of the NPC actually met, not a later roster snapshot.
   if(p.schoolNow?.open && q.mode==='NPC')p.log[0].npc={name:q.name,look:q.look};
   p.friends[q.id] = (p.friends[q.id] || 0) + 1;
-  react(p,op,q);
+  react(p,op,q,t,id=>classmates?.find(r=>r.id===id&&near(p,r)));
 }
 function validateSoul(input) {
   const s = {};
@@ -389,13 +392,20 @@ function autonomous(p, t, planner, info, residents) {
       )
         continue;
       const key = op + q.id;
+      const tie=residents&&op!=='visit'?connection(p.mind,q.id,s,op,t):undefined;
+      if(tie?.avoid)continue;
       if (p.done[key] !== day)
         options.push({
           key,
           op,
           room: q.room,
           id: q.id,
+          ...(residents&&planner===decide?{peerName:q.name}:{}),
           known: !!p.friends[q.id],
+          ...(tie?{tie}:{}),
+          ...(residents?.pull&&op==='talk'?{pull:residents.pull(p,q,t)}:{}),
+          ...(residents&&op==='talk'&&residualTrust(p.mind,q.id)?{trust:true}:{}),
+          ...(residents&&op==='talk'&&rememberedChats(p.mind,q.id)?{chats:true}:{}),
         });
     }
   }
@@ -408,21 +418,27 @@ function autonomous(p, t, planner, info, residents) {
         Number(b.key === p.destination) - Number(a.key === p.destination),
     );
   const input = { soul: s, options, period: clock(t).period, tendencies: tendencies(p.answers) };
+  if(residents&&p.mind?.concern)input.concern=p.mind.concern;
+  if(residents&&planner===decide)input.growth=influence(p.mind);
   try {
     pick = planner(structuredClone(input));
   } catch {}
   const option = options.find((o) => o.key === pick?.key) || decide(input);
   p.destination = option.key;
-  const q = classmates.find((n) => n.id === option.id),
-    why = decide({ ...input, options: [option] }).why;
+  const q = classmates.find((n) => n.id === option.id);
+  // Only the built-in planner can supply reasons. Recheck a custom pick
+  // against all the alternatives if a concern could have changed the result.
+  const best=planner===decide?pick:input.concern&&decide(input);
+  const why=option.key===best?.key?best.why:decide({ ...input, options: [option] }).why;
   if (!near(p, q)) {
     const dir = s.walk && route(p, q, avoid, info);
     if (dir) travel(p, ...dir, info);
+    p.episode?.(p,{type:'Plan',text:`${option.op} · ${q.name}`,why});
     return;
   }
   if (option.op === "visit")
     record(p, t, "Visit", "Explored " + (info?eraRooms(info):rooms)[q.room] + " near " + q.name, why);
-  else {meet(p, q, t, option.op, why);residents?.meet(p,q,t,option.op)}
+  else {meet(p, q, t, option.op, why,classmates);residents?.meet(p,q,t,option.op)}
   if(info && option.op==='help')p.termHelp=true;
   p.done[option.key] = day;
   if ({ help: "Help", talk: "Connect", visit: "Explore" }[option.op] === s.goal)
@@ -504,7 +520,7 @@ function resumeRoute(p,broadcast,info){
 }
 function attend(p,b,info,t){
   if(!b.open||p.inactive||p.graduated||p.account?.acknowledged===false)return false;
-  const {schedule,index}=personal(b,p.id),slot=schedule[index];
+  const {schedule,index}=personal(b,p.id,p.districtPlan),slot=schedule[index];
   const stamp=b.day+':'+index, second=b.second;
   let trip=p.routine,changed=false;
   if(!trip||trip.stamp!==stamp){
@@ -623,7 +639,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   check(p, "Invite needed");
   const t = w.tick;
   const identity=account || p;
-  const broadcast=w.broadcast?personal(w.broadcast,p.id):null;
+  const broadcast=w.broadcast?personal(w.broadcast,p.id,p.districtPlan):null;
   const period=broadcast?.schedule[broadcast.index];
   if(broadcast)keepTime(p,broadcast);
   if (!admission && a.op === 'enroll') syncBilling(identity, billingMonth(now), now);
@@ -638,7 +654,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   let invitation, schools;
   if (broadcast&&control(p,a,broadcast,period,t,info)){}
   else if(a.op==='wing'&&w.residents){
-    check(p.mode==='Live'&&broadcast.open&&!p.room&&p.x===crossing.x&&p.y===crossing.y&&Number.isInteger(a.wing)&&a.wing>=1&&a.wing<=6,'Visit the lift at Cross Hall.');
+    check(p.mode==='Live'&&broadcast.open&&!p.room&&p.x===crossing.x&&p.y===crossing.y&&Number.isInteger(a.wing)&&a.wing>=1&&a.wing<=(p.grade>=9?9:6),'Visit the lift at Cross Hall.');
     p.wing=a.wing;
   }
   else if(a.op==='fictionalAds'){
@@ -675,17 +691,29 @@ function command(w, key, a, now, root, info, account, extra, admission) {
   } else if (a.op === "move") {
     check(p.mode === "Live");
     if (now - (p.last ?? -500) >= 65) {
+      const {x,y,room}=p;
       travel(p, a.dx, a.dy, info);
+      if(x!==p.x||y!==p.y||room!==p.room)p.episode?.(p,{type:'Move',why:'Your choice'});
       p.last = now;
     }
   } else if (["talk", "help"].includes(a.op)) {
     check(p.mode === "Live");
-    let q=(w.residents?w.residents.middle(broadcast,p):npcs(t,info,broadcast)).find(q=>q.id===a.id);
+    const classmates=w.residents?w.residents.middle(broadcast,p):npcs(t,info,broadcast);
+    let q=classmates.find(q=>q.id===a.id);
     // Recheck the previous server second for a moving peer, never trust a client coordinate.
     if(!w.residents && a.op==='talk' && period?.type==='pass' && !near(p,q) && broadcast.second>period.start){
       q=npcs(t,info,{...broadcast,second:broadcast.second-1}).find(q=>q.id===a.id);
     }
-    meet(p,q,t,a.op);w.residents?.meet(p,q,t,a.op);
+    if(a.game!==undefined)check(a.op==='talk'&&a.share===undefined&&(a.game===true?w.residents?.canAsk?.(p,q):
+      ['yes','no'].includes(a.game)&&w.residents?.canReply?.(p,q,t)),
+      'That invitation is unavailable. Give them space.');
+    if(a.share!==undefined){
+      check(a.op==='talk'&&q?.index!=null&&Number.isInteger(a.share)&&w.residents?.offer?.(p,q,t)?.step===a.share,
+        'That report is no longer available. Talk again.');
+    }
+    meet(p,q,t,a.op,undefined,classmates);
+    const report=w.residents?.meet(p,q,t,a.op,a.share!==undefined,a.game);
+    if(report)extra={...extra,report};
   } else if (a.op === "soul") {
     const soul = validateSoul(a.soul);
     if (soul.goal !== p.soul.goal) p.progress = 0;
@@ -795,6 +823,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
   let evilleTick=load().tick;
   function sync(root,w,info,now,accounts,privateId,local=false){
     const broadcast=(local||realtime)?schoolTime(now):null;
+    if(broadcast&&w.residents?.legacyReplay)broadcast.legacyReplay=true;
     const init=!!broadcast&&!w.broadcastAnchor;
     if(broadcast)Object.defineProperty(w,'broadcast',{value:broadcast,configurable:local});
     const target=broadcast?schoolTick(w,broadcast):Math.max(w.tick,Math.floor((now-w.start)/10000));
@@ -803,19 +832,24 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
     const online=presence.get(id);
     let changed = init || w.tick !== target || !w.fund?.silver || w.players.some(p=>!p.household || ((!p.account || p.account.acknowledged) && !p.household.line));
     const day=Math.floor(target/48);
+    if(w.residents&&!w.players[0].graduated&&broadcast?.open&&target>w.tick){
+      fade(w.players[0].mind,target);
+      w.residents.age?.(w.players[0],target,broadcast);
+    }
     for(const player of w.players){
-      if(player.inactive)continue;
+      if(player.inactive||local&&player.graduated)continue;
       if(info)bindSouls(root,player,accounts.get(player.auth),info,day);
       if(broadcast){
         keepTime(player,broadcast);
         if(attend(player,broadcast,info,target))changed=true;
         if(schoolMind(player,broadcast))changed=true;
+        if(w.residents&&broadcast.open&&target>w.tick)avatarTurn(player,broadcast,target);
       }
       advanceHome(household(player,day),day);
       if(!player.account || player.account.acknowledged)advancePhone(player.household,target);
     }
     for (const p of w.players)
-      if (p.mode === "AI" && !p.inactive && (!broadcast || (broadcast.open&& !p.routine?.destination))) {
+      if (p.mode === "AI" && !p.inactive && !(local&&p.graduated) && (!broadcast || (broadcast.open&& !p.routine?.destination))) {
         if (target - w.tick > 96)
           record(
             p,
@@ -961,15 +995,17 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       hosted,npcs,school:{doors,rooms,hall},
       greet(p,q,t){
         p.friends[q.id]=(p.friends[q.id]||0)+1;
-        record(p,t,'Wave',q.name+' said hello.','Nearby student');
+        record(p,t,'Wave',q.name+' said hello.','Nearby student',q);
+        react(p,'hello',q,t);
       },
       sync(world,time){sync(world,world,null,time,null,'PS0',true)},
-      fresh(profile,time,now){
+      fresh(profile,time,now,archive){
         const w={...society(),start:time,tick:0,players:[]};
         this.sync(w,time);
         // Internal admission uses ordinary registration, never generates a session or a bill.
         const {name,look}=profile;
         command(w,'PS0',{op:'enroll',name,look},now,w,null,null,null,{id:'PS0'});
+        Object.defineProperty(w.players[0],'episode',{value:archive?.avatar,configurable:true});
         command(w,'PS0',{op:'ackRegistration'},now,w,null,null,null);
         const p=w.players[0];delete p.attestation;
         const box=p.locker;box.notes[0]=box.notes[0].replace('Eville','P.S. 0');
