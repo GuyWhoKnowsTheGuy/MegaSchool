@@ -78,11 +78,27 @@ export function schoolTick(w, b) {
 const monthDay = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC", month: "long", day: "numeric",
 });
-export function registrationDeadline(dueDay, anchor, today) {
+export function registrationDeadline(dueDay, anchor, today, acceptedAt, worldStart) {
   if (!Number.isSafeInteger(dueDay) || dueDay < 1) return "Due date unavailable";
   if (!today || !anchor) return `Due on school day ${dueDay}`;
   let date = anchor.day;
   let remaining = dueDay - (1 + anchor.base / 48);
+  // Old Eville days lasted 48 ten-second ticks. Only use the enrollment
+  // timestamp when it independently reproduces the stored accelerated bill.
+  // Project the same 30 school days without rewriting history or the wallet.
+  const enrolled = typeof acceptedAt === 'string' ? Date.parse(acceptedAt) : NaN;
+  if (Number.isSafeInteger(worldStart) && enrolled >= worldStart &&
+      1 + Math.floor((enrolled - worldStart) / 480000) + 30 === dueDay) {
+    const origin = Date.parse(schoolTime(enrolled).date) / DAY;
+    // A fresh real-time world can also issue day 31 before its first bell.
+    // Keep its original anchor if it gives the student at least as much time.
+    let elapsed = 0;
+    for (let d = origin + 1; d <= anchor.day; d++) if (!breakDay(d)) elapsed++;
+    if (remaining + elapsed < 30 && anchor.day >= origin) {
+      date = origin;
+      remaining = 30;
+    }
+  }
   const step = Math.sign(remaining);
   while (remaining) {
     date += step;

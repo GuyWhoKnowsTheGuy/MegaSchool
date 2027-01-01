@@ -761,7 +761,7 @@ function command(w, key, a, now, root, info, account, extra, admission) {
     state: {
       ...summary(w, p),
       registrationDeadline: p.account?.fee && p.account.balance < 0
-        ? registrationDeadline(p.account.dueDay, w.broadcastAnchor, broadcast?.date) : undefined,
+        ? registrationDeadline(p.account.dueDay, w.broadcastAnchor, broadcast?.date, attestation?.acceptedAt, w.start) : undefined,
       ...extra,
       campus: info ? campusView(info,p,t) : undefined,
       invitation, schools,
@@ -901,7 +901,7 @@ export function open(path, invite, start = Date.now(), planner = decide, founder
       entry.second=b.second=next?.start??495*60;entry.start=now;
       if(!next)Object.assign(student,{...crossing,room:0});
     }
-    const sandbox={...copy,online:new Map(),broadcast:b,broadcastAnchor:w.broadcastAnchor};
+    const sandbox={...copy,start:w.start,online:new Map(),broadcast:b,broadcastAnchor:w.broadcastAnchor};
     if(w.residents)sandbox.residents={middle:w.residents.middle,meet(){}};
     keepTime(student,b);
     attend(student,b,null,copy.tick);

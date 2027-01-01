@@ -43,6 +43,25 @@ test("registration keeps the saved deadline but counts Chicago calendar dates", 
     assert.equal(state.registrationDeadline, `${expected} · January 14`, stamp);
   }
 });
+test('Eville: an accelerated enrollment must not produce a March deadline before a December enrollment', t => {
+  const dir=mkdtempSync(join(tmpdir(),'eville-fee-')),file=join(dir,'world.sqlite');
+  const enrolled=Date.parse('2026-12-23T10:32:00-06:00'),cutover=Date.parse('2026-12-24T18:00:00-06:00');
+  let g=open(file,'fixture',enrolled);
+  t.after(()=>{g.close();rmSync(dir,{recursive:true})});
+  const key=enter(g,'Oak',enrolled);
+  const old=g.act(key,{},cutover).state;
+  assert.equal(old.tick,236*48);assert.equal(old.me.account.dueDay,31);
+  g.close();g=live(file,cutover);g.act(key,{},cutover);
+  const today=Date.parse('2026-12-31T18:00:00-06:00');
+  const current=g.act(key,{},today).state;
+  assert.equal(current.registrationDeadline,'Due in 36 days · February 5');
+  assert.equal(current.me.account.balance,old.me.account.balance);
+  assert.equal(current.me.account.acknowledged,true);
+  assert.equal(g.act(key,{op:'rehearse'},today).state.registrationDeadline,current.registrationDeadline);
+  g.close();g=live(file,today);
+  assert.equal(g.act(key,{},Date.parse('2027-02-05T09:00:00-06:00')).state.registrationDeadline,'Due today · February 5');
+  assert.equal(g.act(key,{},Date.parse('2027-02-06T09:00:00-06:00')).state.registrationDeadline,'Past due · February 5');
+});
 test("registration spans DST and counts weekend dates even in practice", t => {
   for (const [start, sunday, expected] of [
     ["2026-02-16T08:00-06:00", "2026-03-08T23:30-05:00", "Due in 22 days · March 30"],

@@ -34,12 +34,12 @@ export function adminRoutes(verifier, publicHost, load, manage, presence, summar
     if (req.method === 'GET' && req.url === '/admin/students') {
       if (!sessions.has(id)) return finish(401);
       // Never call the game command handler or serialize a player record.
-      const {players,broadcastAnchor}=load();
+      const {players,broadcastAnchor,start}=load();
       const today=realtime ? schoolTime(now).date : null;
-      const rows = players.map(({id,name,grade,mode,account,log}) => ({
+      const rows = players.map(({id,name,grade,mode,account,log,attestation}) => ({
         id, name, grade, mode, fee: account?.fee ?? null, balance: account?.balance ?? null,
         registrationDeadline: account?.fee && account.balance < 0
-          ? registrationDeadline(account.dueDay, broadcastAnchor, today) : undefined,
+          ? registrationDeadline(account.dueDay, broadcastAnchor, today, attestation?.acceptedAt, start) : undefined,
         dueDay: account?.dueDay ?? null, acknowledged: account?.acknowledged ?? null,
         activity: (log ?? []).slice(0,5).map(({day,type,actor}) => ({day,type,actor})),
       }));
